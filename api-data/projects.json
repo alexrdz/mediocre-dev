@@ -1,0 +1,74 @@
+[
+  {
+    "id": "001",
+    "type": "Extension",
+    "title": "GhostTabber",
+    "slug": "ghosttabber",
+    "description": "A chrome extension that automatically closes tabs that have been inactive for more than alloted time.",
+    "tags": ["JS", "Extension"],
+    "link": "https://chromewebstore.google.com/detail/ghosttabber/ilglogoibhielfidnloeknhgkaeccdce?authuser=0&hl=en"
+  },
+  {
+    "id": "002",
+    "type": "Extension",
+    "title": "TabBoard",
+    "slug": "tabboard",
+    "description": "A chrome extension that presents a side panel of your open tabs and allows you to rearrange them and save/open them as a group.",
+    "tags": ["JS", "Extension"],
+    "link": "https://chromewebstore.google.com/detail/tabboard/amoojpdaejkddkpafgbbpdlbcfcjpgeb?authuser=0&hl=en"
+  },
+  {
+    "id": "003",
+    "type": "Web",
+    "title": "CardDrop",
+    "slug": "carddrop",
+    "description": "Digital business cards for the modern era. Create, share, and manage your business cards online.",
+    "tags": ["SvelteKit", "PWA"],
+    "link": "https://card-drop.info/"
+  },
+  {
+    "id": "007",
+    "type": "Web",
+    "title": "MixYt",
+    "slug": "mixyt",
+    "description": "Create, collaborate, share and listen to YouTube playlists with your friends.",
+    "tags": ["NextJS", "Turso"],
+    "link": "https://mixyt.netlify.app/"
+  },
+  {
+    "id": "008",
+    "type": "Web",
+    "title": "Verso",
+    "slug": "verso",
+    "description": "A simple poetry app with just enough social features.",
+    "tags": ["SvelteKit", "Turso"],
+    "link": "https://miverso.netlify.app/"
+  },
+  {
+    "id": "004",
+    "type": "Web",
+    "title": "HypeDocs",
+    "slug": "hypedocs",
+    "description": "A web app that helps you keep track of your daily wins and successes.",
+    "tags": ["JS", "HTML", "CSS"],
+    "link": "https://hype-yoself.netlify.app/"
+  },
+  {
+    "id": "005",
+    "type": "Web",
+    "title": "Listita",
+    "slug": "listita",
+    "description": "A simple friction-less web app to keep track of your daily tasks. Or a grocery list. Sharable yet private.",
+    "tags": ["PHP", "SQLite", "HTML", "CSS"],
+    "link": "https://iowaztlan.com/listita/"
+  },
+  {
+    "id": "006",
+    "type": "Web",
+    "title": "The Daily Commit",
+    "slug": "the-daily-commit",
+    "description": "Start your day with a commit to yourself. Offers a dialy stoic quote, a breathing exercise break, some quick JavaScript challenges, and fun and quick typing game.",
+    "tags": ["NextJS", "LocalStorage"],
+    "link": "https://the-daily-commit.netlify.app/"
+  }
+]

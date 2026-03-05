@@ -30,6 +30,7 @@ function hello() {
 ## Links
 
 You can add [links to other pages](/blog/why-simple-tools-are-better) easily.
+You can add [links to other projects](/project/tabboard) easily.
 
 ---
 

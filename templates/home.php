@@ -89,11 +89,13 @@
 
         <div class="projects-grid">
             <?php if (!empty($projects)): ?>
+              <?php $idx=1; ?>
                 <?php foreach ($projects as $project): ?>
-                  <?php $idx = 1; ?>
                     <?php
-                        $cardTag = !empty($project['link']) && $project['link'] !== '#' ? 'a' : 'div';
-                        $hrefAttr = $cardTag === 'a' ? 'href="'.htmlspecialchars($project['link']).'" target="_blank" rel="noopener noreferrer"' : '';
+                        // If no slug, fallback to hash
+                        $slug = !empty($project['slug']) ? $project['slug'] : '';
+                        $cardTag = !empty($slug) ? 'a' : 'div';
+                        $hrefAttr = $cardTag === 'a' ? 'href="/project/'.htmlspecialchars($slug).'"' : '';
                     ?>
                     <<?= $cardTag ?>
                       <?= $hrefAttr ?> class="project-card" style="<?= $cardTag === 'a' ? 'text-decoration: none; color: inherit;' : '' ?>">
@@ -113,6 +115,7 @@
                             </div>
                         <?php endif; ?>
                     </<?= $cardTag ?>>
+                    <?php $idx++; ?>
                 <?php endforeach; ?>
             <?php else: ?>
                 <div class="project-card" style="grid-column: 1 / -1; text-align: center;">

@@ -31,6 +31,11 @@ class Router {
             return $this->handleArchive();
         }
 
+        // Project routes
+        if (strpos($path, '/project/') === 0) {
+            return $this->handleProject($path);
+        }
+
         // Home page
         if ($path === '/' || $path === '') {
             return $this->handleHome();
@@ -366,6 +371,70 @@ class Router {
         ]);
     }
 
+    private function handleProject($path) {
+        $slug = substr($path, 9); // Remove '/project/'
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $slug);
+
+        if (empty($slug)) {
+            return $this->handle404();
+        }
+
+        // Look up project metadata
+        $projectMeta = null;
+        $projectsFile = API_DATA_DIR . '/projects.json';
+        if (file_exists($projectsFile)) {
+            $jsonContent = file_get_contents($projectsFile);
+            $parsedProjects = json_decode($jsonContent, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($parsedProjects)) {
+                foreach ($parsedProjects as $p) {
+                    if (isset($p['slug']) && $p['slug'] === $slug) {
+                        $projectMeta = $p;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!$projectMeta) {
+            return $this->handle404();
+        }
+
+        // Load project markdown, if it exists
+        $mdFile = PROJECTS_DIR . '/' . $slug . '.md';
+        $html = '';
+
+        if (file_exists($mdFile)) {
+            // Prevent path traversal
+            $realPath = realpath($mdFile);
+            $realProjectsDir = realpath(PROJECTS_DIR);
+
+            if ($realPath && strpos($realPath, $realProjectsDir) === 0) {
+                $markdown = file_get_contents($mdFile);
+
+                // Strip frontmatter if present (we rely on projects.json for metadata currently)
+                if (preg_match('/^---\s*\n(.*?)\n---\s*\n(.*)$/s', $markdown, $matches)) {
+                    $markdown = $matches[2];
+                }
+
+                try {
+                    $html = $this->markdown->text($markdown);
+                } catch (Exception $e) {
+                    error_log('Markdown parsing error: ' . $e->getMessage());
+                }
+            }
+        } else {
+            // If no case study written yet, just provide a fallback message
+            $html = '<p class="text-muted italic">Case study coming soon...</p>';
+        }
+
+        $this->renderTemplate('project', [
+            'title' => $projectMeta['title'] . ' — Case Study',
+            'project' => $projectMeta,
+            'content' => $html,
+            'bodyClass' => 'dark-theme'
+        ]);
+    }
+
     private function handle404() {
         http_response_code(404);
         $this->renderTemplate('404', []);
@@ -415,6 +484,9 @@ class Router {
         $nextMonth = $data['nextMonth'] ?? '';
         $nextYear = $data['nextYear'] ?? '';
         $showNext = $data['showNext'] ?? false;
+
+        // Project specific var
+        $project = $data['project'] ?? null;
 
         // Start output buffering to capture template content
         ob_start();
