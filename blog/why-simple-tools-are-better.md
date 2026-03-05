@@ -1,6 +1,6 @@
 ---
 title: Why Simple Tools Are Better
-date: 2025-01-20
+date: 2026-03-01
 ---
 
 # Embracing Simplicity

@@ -1,6 +1,7 @@
 ---
 title: Getting Started with This Site
-date: 2025-01-25
+date: 2026-03-04
+excerpt: This is a simple static site generator that uses PHP to generate HTML files from markdown files.
 ---
 
 # Welcome!
@@ -20,7 +21,7 @@ This simple PHP static site generator supports:
 
 You can include `inline code` or code blocks:
 
-```
+```js
 function hello() {
     return "Hello, world!";
 }

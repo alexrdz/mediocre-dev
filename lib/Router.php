@@ -26,6 +26,11 @@ class Router {
             return $this->handleBlog($path);
         }
 
+        // Archive route
+        if ($path === '/archive') {
+            return $this->handleArchive();
+        }
+
         // Home page
         if ($path === '/' || $path === '') {
             return $this->handleHome();
@@ -253,8 +258,7 @@ class Router {
         ]);
     }
 
-    private function handleHome() {
-        // Get list of blog posts
+    private function getAllPosts() {
         $posts = [];
         if (is_dir(BLOG_DIR)) {
             $files = glob(BLOG_DIR . '/*.md');
@@ -287,6 +291,12 @@ class Router {
                 return strcmp($b['date'], $a['date']);
             });
         }
+        return $posts;
+    }
+
+    private function handleHome() {
+        // Get list of blog posts
+        $posts = $this->getAllPosts();
 
         $this->renderTemplate('home', ['posts' => $posts]);
     }
@@ -305,6 +315,55 @@ class Router {
 
         $feed = new RssFeed();
         echo $feed->generate();
+    }
+
+    private function handleArchive() {
+        $month = $_GET['m'] ?? date('m');
+        $year = $_GET['y'] ?? date('Y');
+
+        // Basic validation
+        if (!preg_match('/^(0[1-9]|1[0-2])$/', $month)) {
+            $month = date('m');
+        }
+        if (!preg_match('/^[0-9]{4}$/', $year)) {
+            $year = date('Y');
+        }
+
+        $allPosts = $this->getAllPosts();
+
+        // Filter posts by selected month/year
+        $filteredPosts = array_filter($allPosts, function($post) use ($month, $year) {
+            $time = strtotime($post['date'] ?? 'now');
+            return date('m', $time) === $month && date('Y', $time) === $year;
+        });
+
+        // Pagination math
+        $currentDate = DateTime::createFromFormat('Y-m-d', "$year-$month-01");
+
+        $prevDate = clone $currentDate;
+        $prevDate->modify('-1 month');
+        $prevMonth = $prevDate->format('m');
+        $prevYear = $prevDate->format('Y');
+
+        $nextDate = clone $currentDate;
+        $nextDate->modify('+1 month');
+        $nextMonth = $nextDate->format('m');
+        $nextYear = $nextDate->format('Y');
+
+        // Basic check: don't show "Next Month" if we're in the current active month/year or in the future
+        $showNext = ($year < date('Y')) || ($year == date('Y') && $month < date('m'));
+
+        $this->renderTemplate('archive', [
+            'posts' => $filteredPosts,
+            'currentMonth' => $month,
+            'currentYear' => $year,
+            'prevMonth' => $prevMonth,
+            'prevYear' => $prevYear,
+            'nextMonth' => $nextMonth,
+            'nextYear' => $nextYear,
+            'showNext' => $showNext,
+            'title' => 'Journal Archive'
+        ]);
     }
 
     private function handle404() {
@@ -347,6 +406,15 @@ class Router {
         $author = $data['author'] ?? '';
         $slug = $data['slug'] ?? '';
         $bodyClass = $data['bodyClass'] ?? '';
+
+        // Archive pagination variables
+        $currentMonth = $data['currentMonth'] ?? '';
+        $currentYear = $data['currentYear'] ?? '';
+        $prevMonth = $data['prevMonth'] ?? '';
+        $prevYear = $data['prevYear'] ?? '';
+        $nextMonth = $data['nextMonth'] ?? '';
+        $nextYear = $data['nextYear'] ?? '';
+        $showNext = $data['showNext'] ?? false;
 
         // Start output buffering to capture template content
         ob_start();
