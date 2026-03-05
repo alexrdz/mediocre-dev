@@ -16,16 +16,16 @@
     <!-- Prism CSS (Tomorrow Night theme) -->
     <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
 
-    <link rel="stylesheet" href="/assets/style.css">
+    <link rel="stylesheet" href="<?= BASE_PATH ?>/assets/style.css">
 </head>
 <body class="<?= htmlspecialchars($bodyClass ?? '') ?>">
     <!-- Fixed Header -->
     <header class="site-header container">
         <nav class="site-nav">
-            <a href="/" class="nav-logo">AlexRdz.</a>
+            <a href="<?= BASE_PATH ?>/" class="nav-logo">AlexRdz.</a>
             <div class="nav-links">
-                <a href="/#writing" class="kicker">Journal</a>
-                <a href="/#projects" class="kicker">Lab Work</a>
+                <a href="<?= BASE_PATH ?>/#writing" class="kicker">Journal</a>
+                <a href="<?= BASE_PATH ?>/#projects" class="kicker">Lab Work</a>
             </div>
         </nav>
     </header>
@@ -40,9 +40,9 @@
                 <div>
                     <h4 class="kicker mb-8">Navigation</h4>
                     <div class="footer-nav">
-                        <a href="/#writing">Journal</a>
-                        <a href="/#projects">Laboratory</a>
-                        <a href="/">About</a>
+                        <a href="<?= BASE_PATH ?>/#writing">Journal</a>
+                        <a href="<?= BASE_PATH ?>/#projects">Laboratory</a>
+                        <a href="<?= BASE_PATH ?>/">About</a>
                     </div>
                 </div>
                 <div class="flex-col justify-between h-full">

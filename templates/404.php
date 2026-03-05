@@ -1,4 +1,4 @@
-<?php 
+<?php
     $pageTitle = '404 - Page Not Found';
     $bodyClass = 'error-page';
 ?>

@@ -71,6 +71,11 @@ define('ASSET_OPTIMIZATION', getenv('ASSET_OPTIMIZATION') !== false
     ? filter_var(getenv('ASSET_OPTIMIZATION'), FILTER_VALIDATE_BOOLEAN)
     : false);
 define('PROJECTS_DIR', __DIR__ . '/projects');
+
+// Auto-detect base path if hosted in a subdirectory
+$basePath = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
+define('BASE_PATH', $basePath === '\\' ? '' : $basePath);
+
 define('CACHE_ENABLED', getenv('CACHE_ENABLED') !== false
     ? filter_var(getenv('CACHE_ENABLED'), FILTER_VALIDATE_BOOLEAN)
     : true);

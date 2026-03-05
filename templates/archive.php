@@ -17,7 +17,7 @@
                     $day = date('d', $postTime);
                     $year = date('Y', $postTime);
                 ?>
-                <a href="/blog/<?= htmlspecialchars($post['slug']) ?>" class="entry-row">
+                <a href="<?= BASE_PATH ?>/blog/<?= htmlspecialchars($post['slug']) ?>" class="entry-row">
                     <div class="entry-date">
                         <div class="date-block">
                             <span class="date-month"><?= htmlspecialchars($month) ?></span>
@@ -48,19 +48,19 @@
 
     <!-- Pagination Controls -->
     <div class="mt-20 flex" style="display: flex; justify-content: space-between; align-items: center; padding-top: 2rem; border-top: 1px solid var(--color-border);">
-        <a href="/archive?m=<?= htmlspecialchars($prevMonth) ?>&y=<?= htmlspecialchars($prevYear) ?>" class="kicker" style="transition: opacity 0.3s; color: var(--color-text);" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
+        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($prevMonth) ?>&y=<?= htmlspecialchars($prevYear) ?>" class="kicker" style="transition: opacity 0.3s; color: var(--color-text);" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
             &larr; <?= date('F Y', mktime(0, 0, 0, $prevMonth, 1, $prevYear)) ?>
         </a>
 
         <?php if (!empty($showNext)): ?>
-        <a href="/archive?m=<?= htmlspecialchars($nextMonth) ?>&y=<?= htmlspecialchars($nextYear) ?>" class="kicker" style="transition: opacity 0.3s; color: var(--color-text);" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
+        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($nextMonth) ?>&y=<?= htmlspecialchars($nextYear) ?>" class="kicker" style="transition: opacity 0.3s; color: var(--color-text);" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
             <?= date('F Y', mktime(0, 0, 0, $nextMonth, 1, $nextYear)) ?> &rarr;
         </a>
         <?php endif; ?>
     </div>
 
     <div class="mt-20 text-center">
-        <a href="/" class="back-link font-sans text-sm">
+        <a href="<?= BASE_PATH ?>/" class="back-link font-sans text-sm">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
             Return Home
         </a>

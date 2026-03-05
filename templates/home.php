@@ -40,7 +40,7 @@
                     $day = date('d', $postTime);
                     $year = date('Y', $postTime);
                 ?>
-                <a href="/blog/<?= htmlspecialchars($post['slug']) ?>" class="entry-row">
+                <a href="<?= BASE_PATH ?>/blog/<?= htmlspecialchars($post['slug']) ?>" class="entry-row">
                     <div class="entry-date">
                         <div class="date-block">
                             <span class="date-month"><?= htmlspecialchars($month) ?></span>
@@ -69,7 +69,7 @@
 
     <?php if (!empty($posts) && count($posts) > 0): ?>
     <div class="mt-20 flex justify-center">
-        <a href="/archive" class="kicker border-b pb-2" style="border-bottom-color: var(--color-text); transition: opacity 0.3s; opacity: 1;" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">View Complete Archive (<?= count($posts) ?>)</a>
+        <a href="<?= BASE_PATH ?>/archive" class="kicker border-b pb-2" style="border-bottom-color: var(--color-text); transition: opacity 0.3s; opacity: 1;" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">View Complete Archive (<?= count($posts) ?>)</a>
     </div>
     <?php endif; ?>
 </section>
@@ -83,7 +83,7 @@
                 <h2 class="font-serif projects-title font-light" style="margin: 0;">Laboratory Work</h2>
             </div>
             <div style="text-align: right;">
-                <p class="text-muted text-sm font-serif">A collection of open source utilities and experimental prototypes.</p>
+                <p class="text-muted text-sm font-serif">A collection of projects and experimental prototypes.</p>
             </div>
         </div>
 
@@ -95,7 +95,7 @@
                         // If no slug, fallback to hash
                         $slug = !empty($project['slug']) ? $project['slug'] : '';
                         $cardTag = !empty($slug) ? 'a' : 'div';
-                        $hrefAttr = $cardTag === 'a' ? 'href="/project/'.htmlspecialchars($slug).'"' : '';
+                        $hrefAttr = $cardTag === 'a' ? 'href="' . BASE_PATH . '/project/'.htmlspecialchars($slug).'"' : '';
                     ?>
                     <<?= $cardTag ?>
                       <?= $hrefAttr ?> class="project-card" style="<?= $cardTag === 'a' ? 'text-decoration: none; color: inherit;' : '' ?>">
