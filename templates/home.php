@@ -14,16 +14,16 @@
     </div>
 </section>
 
-<hr class="container" style="padding-inline: 0; max-inline-size: calc(100% - 3rem);">
+<hr class="container hr-constrained">
 
 <!-- Archival Journal Listing -->
-<section id="writing" class="section-pad container">
+<section id="journal" class="section-pad container">
     <div class="index-header mb-24">
         <h2 class="index-title font-serif font-light">The Journal Index</h2>
         <span class="index-meta font-mono text-muted uppercase">Vol. <?= date('m') ?> / <?= date('Y') ?></span>
     </div>
 
-    <div style="border-top: 1px solid var(--color-border);">
+    <div class="border-t">
         <?php
             $currentMonth = date('m');
             $currentYear = date('Y');
@@ -49,7 +49,7 @@
                         </div>
                     </div>
                     <div class="entry-content">
-                        <span class="kicker mb-4" style="display: block; font-size: 0.625rem;">Article</span>
+                        <span class="kicker mb-4 text-xs block">Article</span>
                         <h3 class="entry-title font-light">
                             <?= htmlspecialchars($post['title']) ?>
                         </h3>
@@ -69,7 +69,7 @@
 
     <?php if (!empty($posts) && count($posts) > 0): ?>
     <div class="mt-20 flex justify-center">
-        <a href="<?= BASE_PATH ?>/archive" class="kicker border-b pb-2" style="border-bottom-color: var(--color-text); transition: opacity 0.3s; opacity: 1;" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">View Complete Archive (<?= count($posts) ?>)</a>
+        <a href="<?= BASE_PATH ?>/archive" class="kicker border-b pb-2 link-hover-fade">View Complete Archive (<?= count($posts) ?>)</a>
     </div>
     <?php endif; ?>
 </section>
@@ -79,12 +79,10 @@
     <div class="container">
         <div class="projects-header">
             <div>
-                <span class="kicker text-muted mb-6" style="display: block;">Selected Projects</span>
-                <h2 class="font-serif projects-title font-light" style="margin: 0;">Laboratory Work</h2>
+                <span class="kicker text-muted mb-6 block">Selected Projects</span>
+                <h2 class="font-serif projects-title font-light m-0">Laboratory Work</h2>
             </div>
-            <div style="text-align: right;">
-                <p class="text-muted text-sm font-serif">A collection of projects and experimental prototypes.</p>
-            </div>
+            <p class="text-muted text-sm font-serif">A collection of projects and experimental prototypes.</p>
         </div>
 
         <div class="projects-grid">
@@ -98,9 +96,9 @@
                         $hrefAttr = $cardTag === 'a' ? 'href="' . BASE_PATH . '/project/'.htmlspecialchars($slug).'"' : '';
                     ?>
                     <<?= $cardTag ?>
-                      <?= $hrefAttr ?> class="project-card" style="<?= $cardTag === 'a' ? 'text-decoration: none; color: inherit;' : '' ?>">
+                      <?= $hrefAttr ?> class="project-card">
                         <div class="project-card-header">
-                            <span class="font-mono text-muted" style="font-size: 0.625rem;">0<?= htmlspecialchars($idx < 10 ? '0' . $idx : $idx) ?> / <?= htmlspecialchars($project['type'] ?? 'PROJECT') ?></span>
+                            <span class="font-mono text-muted text-xs">0<?= htmlspecialchars($idx < 10 ? '0' . $idx : $idx) ?> / <?= htmlspecialchars($project['type'] ?? 'PROJECT') ?></span>
                             <?php if ($cardTag === 'a'): ?>
                                 <span class="project-card-arrow">↗</span>
                             <?php endif; ?>
@@ -118,7 +116,7 @@
                     <?php $idx++; ?>
                 <?php endforeach; ?>
             <?php else: ?>
-                <div class="project-card" style="grid-column: 1 / -1; text-align: center;">
+                <div class="project-card col-span-full text-center">
                     <p class="text-muted font-serif py-12">No projects found. Add tests to <code>api-data/projects.json</code></p>
                 </div>
             <?php endif; ?>

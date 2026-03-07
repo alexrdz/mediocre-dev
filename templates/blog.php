@@ -2,7 +2,7 @@
     $pageTitle = $title;
 ?>
 <div class="container post-article">
-    <a href="<?= base_url() ?>#writing" class="back-link">← Back to Journal</a>
+    <a href="<?= base_url() ?>#journal" class="back-link">← Back to Journal</a>
 
     <article>
         <h1><?= htmlspecialchars($title) ?></h1>

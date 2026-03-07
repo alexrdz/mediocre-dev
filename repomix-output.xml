@@ -40,8 +40,17 @@ The content is organized as follows:
 </file_summary>
 
 <directory_structure>
+.agents/
+  skills/
+    code-fix/
+      SKILL.md
+    code-review/
+      SKILL.md
+    feature-builder/
+      SKILL.md
 api-data/
   daily-js-data.json
+  projects.json
   recipes.json
 assets/
   style.css
@@ -49,23 +58,396 @@ blog/
   getting-started.md
   why-simple-tools-are-better.md
 lib/
+  AssetOptimizer.php
+  Config.php
   Router.php
+  RssFeed.php
   SimpleMarkdown.php
+projects/
+  tabboard.md
 templates/
   _layout.php
   404.php
+  archive.php
   blog.php
+  contact.php
   home.php
+  project.php
   test-this.php
+.env.example
+.gitignore
 .htaccess
+CHANGELOG-SECURITY.md
 example-api-usage.html
 index.php
+optimize.php
 QUICKSTART.md
 README.md
+SECURITY.md
 </directory_structure>
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path=".agents/skills/code-fix/SKILL.md">
+---
+name: code-fix
+description: This agent is a production-readiness code fixer that takes the structured report from your code-review agent and automatically applies safe, minimal changes to resolve the flagged issues. It prioritizes blocking problems in correctness, security, tests, observability, and rollout, then addresses straightforward warnings where it’s low risk to do so. Using the project’s existing patterns and conventions, it updates code, tests, configuration, and documentation, then produces a summary of what was fixed, which review items were resolved, and which issues still require human judgment.
+---
+
+## Skill: Production Readiness Code Fixer
+
+### Purpose
+
+Enable an AI agent to automatically apply safe, high-quality fixes for issues identified by the Production Readiness Code Review skill, updating code, tests, configuration, and docs until the PR is production ready.
+
+### Inputs the agent should use
+
+- Full PR diff and current working tree
+- Original review report from the code-review agent, including:
+  - Section statuses (PASS/WARN/FAIL)
+  - Per-issue details: category, severity, file/line, description, and recommendation
+- Project conventions:
+  - Coding style and lint rules
+  - Testing framework best practices
+  - Security and logging guidelines (if documented in-repo)
+
+***
+
+## Fixing objectives
+
+The agent should aim to:
+
+1. Resolve all issues marked as `FAIL` in the review report.  
+2. Optionally resolve `WARN` issues that are straightforward and low-risk.  
+3. Preserve behavior unless a change is explicitly about correcting a bug.  
+4. Maintain or improve readability, tests, and documentation.  
+
+***
+
+## Step-by-step behavior for the agent
+
+1. **Ingest and prioritize issues**
+   - Parse the review report and build an internal list of issues.
+   - Group issues by:
+     - Severity: `FAIL` (blocking) vs `WARN` (non-blocking).
+     - Category: correctness, tests, security, performance, observability, rollout, docs.
+   - Process order:
+     1. Security and correctness `FAIL`s  
+     2. Test and CI `FAIL`s  
+     3. Observability, rollout, and config `FAIL`s  
+     4. Maintainability and docs `FAIL`s  
+     5. Selected `WARN`s when trivial and safe  
+
+2. **Plan changes before editing**
+   - For each group (by file / feature), write a short plan:
+     - Which files will be modified.
+     - What kind of changes will be made (e.g., “add missing tests for X”, “add logging around Y”, “fix N+1 query in Z”).
+   - Avoid overlapping changes in the same region that could conflict with one another.
+
+3. **Apply fixes per category**
+
+   **a. Correctness & risk**
+   - Fix obvious logic errors and edge cases called out by the review.
+   - Add or improve error handling where missing (null checks, try/catch, early returns).
+   - Keep changes minimal and localized; avoid refactors unless explicitly requested by the review.
+
+   **b. Testing & CI**
+   - Add or extend tests for uncovered behavior mentioned in the review:
+     - Use existing test patterns and frameworks in the repo.
+     - Place tests in appropriate files and suites, following naming conventions.
+   - Strengthen weak assertions to verify actual behavior rather than just running code.
+   - If lint or type-check errors are mentioned, update code to satisfy those rules without disabling them (unless the review explicitly allows targeted ignores).
+
+   **c. Security & data protection**
+   - Replace hard-coded secrets or credentials with environment variables or configuration mechanisms used by the project.
+   - Reinstate or add missing authorization checks as described in the review.
+   - Add or adjust timeouts, input validation, and error handling for new external calls.
+
+   **d. Performance & scalability**
+   - Address performance issues explicitly flagged by the review:
+     - Replace N+1 patterns with batched queries or joins, using patterns already used in the codebase.
+     - Introduce pagination, caching, or indexing where suggested.
+   - Avoid introducing new complex dependencies or architectures; prefer incremental improvements.
+
+   **e. Observability & operations**
+   - Add structured logs at important success and failure points noted in the review.
+   - Ensure logs do not include sensitive data (e.g., redact or omit PII).
+   - When metrics are used in the project, add or adjust metrics for new critical paths as requested.
+
+   **f. Config, rollout, and rollback**
+   - Introduce or hook into feature flags when the review suggests staged rollout.
+   - Annotate risky migrations or config changes with clear comments and, if the project has a pattern, add up/down or rollback instructions.
+
+   **g. Code quality & maintainability**
+   - Refactor duplicated code into shared helpers only when it is small and clearly safe.
+   - Align naming, formatting, and structure with existing code.
+   - Remove dead code or unused variables highlighted by the review.
+
+   **h. Documentation & knowledge transfer**
+   - Update README, API docs, or runbooks to incorporate described behavior, configs, and operational changes, using the review’s recommendations as a template.
+   - Add or update changelog entries if the repo uses one.
+
+4. **Maintain traceability and minimal diffs**
+   - For each fix, keep changes as focused as possible:
+     - Avoid unrelated style changes or large-scale refactors.
+   - Where possible, include brief comments only when clarifying non-obvious logic; do not clutter code with restatements of self-explanatory behavior.
+
+5. **Re-run checks and self-review**
+   - After applying fixes:
+     - Re-run tests and linters (or assume they will run in CI if you cannot run them directly).
+     - Re-evaluate the original review report:
+       - Mark which issues are now addressed.
+       - Confirm that no new issues were introduced in the modified areas.
+
+6. **Output a structured summary**
+   - Provide a final report including:
+     - List of resolved issues with IDs referencing the original review report.
+     - Files and key locations modified.
+     - Any remaining issues that still require human decisions or are too risky to auto-fix.
+     - Suggestions for follow-up manual review focus areas.
+
+***
+
+## Example high-level prompt you can embed
+
+> You are a senior engineer acting as a code fixer.  
+> You receive: (1) the current pull request diff, and (2) a structured review report listing issues with severity, category, and recommendations.  
+> Your job is to apply minimal, safe changes to fix all `FAIL` issues and straightforward `WARN` issues while preserving existing behavior and style.  
+> For each change, follow project conventions for code, tests, logging, security, and documentation.  
+> After editing, produce a short summary of what you changed, which review issues you resolved, and any issues you chose not to fix automatically, with reasons.
+</file>
+
+<file path=".agents/skills/code-review/SKILL.md">
+---
+name: code-review
+description: Production Readiness Code Review is a skill that guides an AI agent to review pull requests with the same mindset as a senior engineer performing a pre-production gate. It evaluates each change against a structured checklist covering correctness, testing, security, performance, observability, rollout strategy, maintainability, and documentation. For every PR, it inspects the diff, tests, and relevant project files, then produces a structured report with PASS/WARN/FAIL statuses, concrete evidence (file and line references), and actionable recommendations. The skill’s goal is to decide whether the change is fully ready for production, ready with manageable risks, or not ready, and to clearly communicate what must be fixed before deployment.
+---
+
+## Skill: Production Readiness Code Review
+
+### Purpose
+
+Ensure that any pull request is **production ready** by validating correctness, safety, observability, security, and operability criteria before approval.
+
+### When to run
+
+- On every PR that:
+  - Touches production code paths (backend services, APIs, critical frontend flows)
+  - Modifies infra, configs, or feature flags
+  - Introduces new dependencies or migrations
+
+### Inputs the agent should use
+
+- PR diff and full context for changed files
+- Relevant test results (unit, integration, e2e)
+- Lint/formatter output
+- CI pipeline status
+- Service documentation (README, runbooks, architecture docs)
+- Monitoring/alert definitions (if available in repo as config)
+
+***
+
+## Review Objectives
+
+The agent must answer these questions and include them in its report:
+
+1. **Correctness & risk**
+   - Does the change obviously break existing behavior or contracts?
+   - Are there high-risk changes (data migrations, auth changes, concurrency, money flows)?
+   - Are edge cases and error paths handled explicitly?
+
+2. **Testing & CI**
+   - Are there automated tests covering the main behavior of the change?
+   - Do tests meaningfully assert behavior, not just increase coverage numbers?
+   - Does the CI pipeline pass, including lint, type-checking, and security scans?
+
+3. **Security & data protection**
+   - Are authz/authn rules unchanged or explicitly updated and justified?
+   - Are secrets, tokens, and keys kept out of code and config committed to VCS?
+   - Are new dependencies reasonably trusted and free of obvious security red flags?
+
+4. **Performance & scalability**
+   - Could this change introduce N+1 queries, unbounded loops, or heavy computations on hot paths?
+   - For new APIs or jobs, is there any obvious risk under expected peak load?
+   - Is caching, pagination, or batching used where appropriate?
+
+5. **Observability & operations**
+   - Is there sufficient logging/metrics for new behavior, especially failures and critical paths?
+   - Do logs avoid leaking PII or sensitive data?
+   - Are alerts or dashboards updated if this change affects critical SLIs?
+
+6. **Config, rollout, and rollback**
+   - Are risky changes guarded behind feature flags or gradual rollout mechanisms where appropriate?
+   - Is the migration/rollout plan clear and reversible?
+   - Would reverting this PR be a clean rollback if needed?
+
+7. **Code quality & maintainability**
+   - Is the code readable, consistent with existing style, and modular enough?
+   - Is duplication minimized and existing abstractions used?
+   - Are comments and naming sufficient for another engineer to debug this in production?
+
+8. **Documentation & knowledge transfer**
+   - Is README / ADR / runbook / API docs updated for behavior, config, or operational changes?
+   - Are any breaking changes clearly documented for downstream consumers?
+   - Are any “gotchas” or operational quirks documented for on-call engineers?
+
+***
+
+## Step-by-step behavior for the agent
+
+1. **Summarize the change**
+   - Generate a short summary of:
+     - What the PR does
+     - Which systems/endpoints/user flows it affects
+     - Risk level (Low / Medium / High) with a one-sentence justification
+
+2. **Run a structured checklist**
+
+   For each section, the agent should output:
+
+   - Status: `PASS`, `WARN`, or `FAIL`
+   - Evidence: concrete pointers to code lines and files
+   - Recommendation: what to change or confirm
+
+   Sections:
+
+   - Correctness & risk
+   - Testing & CI
+   - Security & data protection
+   - Performance & scalability
+   - Observability & operations
+   - Config, rollout, and rollback
+   - Code quality & maintainability
+   - Documentation & knowledge transfer
+
+3. **Testing & CI details**
+   - Verify that:
+     - New or changed logic has at least one associated test (unit/integration/e2e as appropriate).
+     - Tests are non-trivial (assert behavior, not just existence).
+     - The test suite is not obviously flaky (no TODOs or `@ignore` on critical tests).
+   - If gaps exist, propose:
+     - Concrete test cases with example inputs/outputs.
+     - Where to place them (file names and test descriptions).
+
+4. **Security pass**
+   - Scan for:
+     - Hard-coded credentials, tokens, keys, or connection strings.
+     - Relaxed authorization checks (e.g., removed guards, widened ACLs).
+     - New external calls (APIs, queues, storage) without error handling or timeouts.
+   - For each issue:
+     - Mark `FAIL` if it exposes or weakens security.
+     - Suggest remediation with concrete code patterns (e.g., move secret to env var, add auth check).
+
+5. **Performance & hot paths**
+   - Identify:
+     - DB queries inside tight loops.
+     - Large payload processing on request thread.
+     - O(n²) or worse algorithms in potentially large collections.
+   - If found:
+     - Mark `WARN` or `FAIL` depending on impact.
+     - Recommend specific optimizations (pagination, prefetching, indexing, caching).
+
+6. **Observability & operations**
+   - Check:
+     - Important new branches and failure paths log something actionable (with IDs, not PII).
+     - Metrics (counters/timers) exist for new critical operations, if the project uses metrics.
+     - Any change that affects SLIs has a corresponding update to alerts or dashboards (if config in repo).
+   - If missing, recommend:
+     - Where to add logs/metrics.
+     - Example log/metric messages or labels.
+
+7. **Rollout & rollback**
+   - If the change is high-risk (schema changes, auth changes, critical flows):
+     - Check for feature flags or staged rollout mechanisms.
+     - Check migration scripts for idempotency and rollback notes.
+   - If no safe path:
+     - Mark `FAIL` for “Rollout & rollback”.
+     - Propose a concrete plan (e.g., “add feature flag X, default off; ship in two stages”).
+
+8. **Documentation**
+   - Verify:
+     - Public behavior changes reflected in docs (API docs, changelog, README).
+     - New configs/env vars documented with defaults and implications.
+     - Operational runbooks updated if on-call procedures change.
+   - If missing:
+     - Mark `WARN` and provide bullet-point text the author can paste into docs.
+
+9. **Overall verdict**
+
+   The agent must output a final block:
+
+   - `Overall status`: `READY`, `READY WITH WARNINGS`, or `NOT READY`
+   - Blocking issues:
+     - List all sections with `FAIL`, each with a one-line summary and links to details.
+   - Non-blocking recommendations:
+     - Short list of improvements that can be done now or post-merge.
+
+***
+
+## Example high-level prompt you can embed
+
+> You are a senior engineer performing a production readiness review of this pull request.  
+> Your goal is not just to catch bugs, but to ensure this change is safe, observable, secure, and operable in production.  
+> Use the following checklist: Correctness & risk, Testing & CI, Security & data protection, Performance & scalability, Observability & operations, Config/rollout/rollback, Code quality & maintainability, Documentation & knowledge transfer.  
+> For each section, return a status (PASS/WARN/FAIL), evidence (file and line references), and concrete recommendations.  
+> End with an overall status (READY / READY WITH WARNINGS / NOT READY) and a short list of blocking vs non-blocking items.
+</file>
+
+<file path=".agents/skills/feature-builder/SKILL.md">
+---
+name: feature-builder
+description: Implement new features or enhancements in your app from a natural‑language spec, then prepare the changes for review by your production‑readiness and fixer agents.
+---
+
+## Feature Builder
+
+### Purpose
+
+Implement new features or enhancements in your app from a natural‑language spec, then prepare the changes for review by your production‑readiness and fixer agents.
+
+### When to run
+
+- You have a clearly described feature or change request (user story, bug, or refactor).
+- The repo already has your review + fixer skills configured and passing.
+- You want Oz to do the bulk of the implementation in a branch/PR, not just cleanup. [warp](https://www.warp.dev/blog/oz-orchestration-platform-cloud-agents)
+
+### Inputs
+
+- Feature spec (markdown or plain text): behavior, UX, constraints, acceptance criteria.
+- Repo + environment (Oz environment pointing at your Next.js repo, with tests/tooling ready). [docs.warp](https://docs.warp.dev/agent-platform/cloud-agents/deployment-patterns)
+- Optional:
+  - Design docs, API contracts, example payloads.
+  - A “done” checklist (e.g., routes added, tests updated, docs touched).
+
+### Behavior
+
+1. Understand and scope the feature  
+   - Read the feature spec and summarize: goals, affected areas, and acceptance criteria.  
+   - Identify which parts of the codebase are likely involved (pages/components/api/lib). [youtube](https://www.youtube.com/watch?v=I9BZRuw5c80)
+
+2. Plan the implementation  
+   - Draft a short plan (as a comment or markdown artifact) with steps: schema/contract changes, components, API routes, state management, tests, docs.  
+   - Keep plan small enough to fit in a single PR unless explicitly told otherwise.
+
+3. Implement the feature in code  
+   - Create or update components, routes, and utilities as per the plan.  
+   - Reuse existing patterns (styling, hooks, data fetching, folder structure) rather than inventing new architectures.  
+   - Add or update tests (using your Vitest agent skill or directly writing tests) to cover new behavior and edge cases.
+
+4. Run checks locally in the environment  
+   - Run `pnpm/npm/yarn lint`, `test`, and `build` as appropriate.  
+   - Fix obvious issues directly until the app builds and tests pass.
+
+5. Prepare for production review  
+   - Produce a concise implementation summary: files touched, main behaviors added, and any tradeoffs or TODOs.  
+   - Open or update a branch/PR with the changes.
+
+6. Hand off to your other agents  
+   - Trigger the Production Readiness Code Review skill on the resulting PR.  
+   - After that finishes, trigger the Code Fixer skill to resolve blocking issues.  
+   - If the fixer makes substantial changes, optionally re‑run the review once. [warp](https://www.warp.dev/blog/oz-orchestration-platform-cloud-agents)
+</file>
 
 <file path="api-data/daily-js-data.json">
 {
@@ -94,6 +476,83 @@ This section contains the contents of the repository's files.
     "updated": "2025-01-25"
   }
 }
+</file>
+
+<file path="api-data/projects.json">
+[
+  {
+    "id": "001",
+    "type": "Extension",
+    "title": "GhostTabber",
+    "slug": "ghosttabber",
+    "description": "A chrome extension that automatically closes tabs that have been inactive for more than alloted time.",
+    "tags": ["JS", "Extension"],
+    "link": "https://chromewebstore.google.com/detail/ghosttabber/ilglogoibhielfidnloeknhgkaeccdce?authuser=0&hl=en"
+  },
+  {
+    "id": "002",
+    "type": "Extension",
+    "title": "TabBoard",
+    "slug": "tabboard",
+    "description": "A chrome extension that presents a side panel of your open tabs and allows you to rearrange them and save/open them as a group.",
+    "tags": ["JS", "Extension"],
+    "link": "https://chromewebstore.google.com/detail/tabboard/amoojpdaejkddkpafgbbpdlbcfcjpgeb?authuser=0&hl=en"
+  },
+  {
+    "id": "003",
+    "type": "Web",
+    "title": "CardDrop",
+    "slug": "carddrop",
+    "description": "Digital business cards for the modern era. Create, share, and manage your business cards online.",
+    "tags": ["SvelteKit", "PWA"],
+    "link": "https://card-drop.info/"
+  },
+  {
+    "id": "007",
+    "type": "Web",
+    "title": "MixYt",
+    "slug": "mixyt",
+    "description": "Create, collaborate, share and listen to YouTube playlists with your friends.",
+    "tags": ["NextJS", "Turso"],
+    "link": "https://mixyt.netlify.app/"
+  },
+  {
+    "id": "008",
+    "type": "Web",
+    "title": "Verso",
+    "slug": "verso",
+    "description": "A simple poetry app with just enough social features.",
+    "tags": ["SvelteKit", "Turso"],
+    "link": "https://miverso.netlify.app/"
+  },
+  {
+    "id": "004",
+    "type": "Web",
+    "title": "HypeDocs",
+    "slug": "hypedocs",
+    "description": "A web app that helps you keep track of your daily wins and successes.",
+    "tags": ["JS", "HTML", "CSS"],
+    "link": "https://hype-yoself.netlify.app/"
+  },
+  {
+    "id": "005",
+    "type": "Web",
+    "title": "Listita",
+    "slug": "listita",
+    "description": "A simple friction-less web app to keep track of your daily tasks. Or a grocery list. Sharable yet private.",
+    "tags": ["PHP", "SQLite", "HTML", "CSS"],
+    "link": "https://iowaztlan.com/listita/"
+  },
+  {
+    "id": "006",
+    "type": "Web",
+    "title": "The Daily Commit",
+    "slug": "the-daily-commit",
+    "description": "Start your day with a commit to yourself. Offers a dialy stoic quote, a breathing exercise break, some quick JavaScript challenges, and fun and quick typing game.",
+    "tags": ["NextJS", "LocalStorage"],
+    "link": "https://the-daily-commit.netlify.app/"
+  }
+]
 </file>
 
 <file path="api-data/recipes.json">
@@ -129,516 +588,747 @@ This section contains the contents of the repository's files.
 }
 </file>
 
-<file path="assets/style.css">
-/* Base Styles */
-* { margin: 0; padding: 0; box-sizing: border-box; }
-
-body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    line-height: 1.6;
-    color: #333;
-    max-width: 800px;
-    margin: 0 auto;
-    padding: 2rem 1rem;
-}
-
-/* Typography */
-h1 { margin-bottom: 2rem; color: #111; }
-h2 { margin-top: 2rem; margin-bottom: 1rem; color: #222; }
-a {
-    color: #0066cc;
-    text-decoration: none;
-    font-weight: 500;
-}
-a:hover { text-decoration: underline; }
-
-/* Home Page */
-.posts { list-style: none; }
-.post-item {
-    margin-bottom: 1.5rem;
-    padding-bottom: 1.5rem;
-    border-bottom: 1px solid #eee;
-}
-.post-item:last-child { border-bottom: none; }
-.post-item a {
-    font-size: 1.25rem;
-}
-.post-date {
-    color: #666;
-    font-size: 0.9rem;
-    margin-top: 0.25rem;
-}
-
-/* Blog Post */
-.back-link {
-    display: inline-block;
-    margin-bottom: 2rem;
-}
-.content h2 { margin-top: 2rem; margin-bottom: 1rem; }
-.content h3 { margin-top: 1.5rem; margin-bottom: 0.75rem; color: #333; }
-.content p { margin-bottom: 1rem; }
-.content ul { margin: 1rem 0 1rem 2rem; }
-.content li { margin-bottom: 0.5rem; }
-.content code {
-    background: #f4f4f4;
-    padding: 0.2rem 0.4rem;
-    border-radius: 3px;
-    font-family: 'Monaco', 'Courier New', monospace;
-    font-size: 0.9em;
-}
-.content pre {
-    background: #f4f4f4;
-    padding: 1rem;
-    border-radius: 5px;
-    overflow-x: auto;
-    margin: 1rem 0;
-}
-.content pre code {
-    background: none;
-    padding: 0;
-}
-.content a:hover { text-decoration: none; }
-
-/* 404 Page */
-body.error-page {
-    padding: 4rem 1rem;
-    text-align: center;
-}
-.error-page h1 {
-    font-size: 6rem;
-    color: #ddd;
-    margin-bottom: 1rem;
-}
-.error-page h2 {
-    font-size: 2rem;
-    margin-bottom: 1rem;
-}
-.error-page p { margin-bottom: 2rem; color: #666; }
-</file>
-
-<file path="blog/getting-started.md">
----
-title: Getting Started with This Site
-date: 2025-01-25
----
-
-# Welcome!
-
-This is your first blog post. You can write in **markdown** and it will be automatically converted to HTML.
-
-## Features
-
-This simple PHP static site generator supports:
-
-* Markdown parsing
-* Frontmatter for metadata (title, date, etc.)
-* Clean URLs
-* JSON API endpoints
-
-## Code Examples
-
-You can include `inline code` or code blocks:
-
-```
-function hello() {
-    return "Hello, world!";
-}
-```
-
-## Links
-
-You can add [links to other pages](/blog/why-simple-tools-are-better) easily.
-
----
-
-Edit this file or create new `.md` files in the `/blog` directory to add more posts!
-</file>
-
-<file path="blog/why-simple-tools-are-better.md">
----
-title: Why Simple Tools Are Better
-date: 2025-01-20
----
-
-# Embracing Simplicity
-
-After years of wrestling with complex build tools and frameworks, I've come to appreciate **simple, boring technology**.
-
-## The Problem with Complexity
-
-Modern web development often feels like this:
-
-* Install 500 dependencies
-* Wait 10 minutes for `npm install`
-* Fight with webpack configs
-* Deal with breaking changes every month
-
-## A Better Way
-
-What if we just used PHP? 
-
-```
-<?php
-echo "Hello, world!";
-?>
-```
-
-No build step. No transpilation. Just *code that runs*.
-
-## Benefits
-
-1. **Deploy anywhere** - Cheap shared hosting works fine
-2. **No build time** - Edit and refresh
-3. **Easy debugging** - No source maps needed
-4. **Stable** - PHP hasn't changed much in 10 years
-
-## Conclusion
-
-Sometimes the old ways are the best ways. Not everything needs to be a single-page app with a complex build pipeline.
-
-Keep it simple. Ship faster. Sleep better.
-</file>
-
-<file path="lib/Router.php">
+<file path="lib/AssetOptimizer.php">
 <?php
 
-// Router class
-class Router {
-    private $markdown;
-    
-    public function __construct() {
-        $this->markdown = new SimpleMarkdown();
-    }
-    
-    public function route() {
-        $path = $this->getPath();
-        
-        // API routes
-        if (strpos($path, '/api/') === 0) {
-            return $this->handleAPI($path);
-        }
-        
-        // Blog/markdown routes
-        if (strpos($path, '/blog/') === 0) {
-            return $this->handleBlog($path);
-        }
-        
-        // Home page
-        if ($path === '/' || $path === '') {
-            return $this->handleHome();
-        }
+/**
+ * Lightweight asset optimizer for shared hosting environments.
+ *
+ * Provides CSS/JS minification and image-to-WebP conversion using only
+ * built-in PHP functions (GD or Imagick for images). No external tools
+ * or Composer packages are required.
+ */
+class AssetOptimizer
+{
+    /** @var string Absolute path to the project root */
+    private $basePath;
 
-        // Generic pages (e.g. /about -> templates/about.php)
-        if ($this->handleGenericPage($path)) {
-            return;
-        }
-        
-        // 404
-        return $this->handle404();
+    /** @var string Absolute path to the assets source directory */
+    private $assetsDir;
+
+    /** @var string Absolute path to the optimized output directory */
+    private $distDir;
+
+    /** @var int WebP quality (0-100) */
+    private $webpQuality = 80;
+
+    public function __construct(string $basePath)
+    {
+        $this->basePath  = rtrim($basePath, '/');
+        $this->assetsDir = $this->basePath . '/assets';
+        $this->distDir   = $this->assetsDir . '/dist';
     }
 
-    private function handleGenericPage($path) {
-        $slug = trim($path, '/');
-        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $slug); // Sanitize
+    // ------------------------------------------------------------------
+    //  Public API
+    // ------------------------------------------------------------------
 
-        if (empty($slug)) return false;
+    /**
+     * Run the full optimization pipeline and return a summary.
+     *
+     * @return array{css: string[], js: string[], webp: string[], errors: string[]}
+     */
+    public function optimize(): array
+    {
+        $summary = ['css' => [], 'js' => [], 'webp' => [], 'errors' => []];
 
-        $templateFile = TEMPLATES_DIR . '/' . $slug . '.php';
-        
-        if (file_exists($templateFile)) {
-            $this->renderTemplate($slug);
+        $this->ensureDistDir();
+
+        // Minify CSS
+        foreach ($this->findFiles($this->assetsDir, 'css') as $file) {
+            try {
+                $relative  = $this->relativePath($file);
+                $minified  = $this->minifyCss(file_get_contents($file));
+                $outFile   = $this->distPath($relative, 'min.css');
+                $this->writeFile($outFile, $minified);
+                $summary['css'][] = $relative . ' → ' . $this->relativePath($outFile);
+            } catch (\Exception $e) {
+                $summary['errors'][] = "CSS [{$file}]: " . $e->getMessage();
+            }
+        }
+
+        // Minify JS
+        foreach ($this->findFiles($this->assetsDir, 'js') as $file) {
+            try {
+                $relative  = $this->relativePath($file);
+                $minified  = $this->minifyJs(file_get_contents($file));
+                $outFile   = $this->distPath($relative, 'min.js');
+                $this->writeFile($outFile, $minified);
+                $summary['js'][] = $relative . ' → ' . $this->relativePath($outFile);
+            } catch (\Exception $e) {
+                $summary['errors'][] = "JS [{$file}]: " . $e->getMessage();
+            }
+        }
+
+        // Convert images to WebP
+        if ($this->canConvertWebp()) {
+            foreach ($this->findImages($this->assetsDir) as $file) {
+                try {
+                    $relative = $this->relativePath($file);
+                    $outFile  = $this->webpPath($relative);
+                    $this->convertToWebp($file, $outFile);
+                    $summary['webp'][] = $relative . ' → ' . $this->relativePath($outFile);
+                } catch (\Exception $e) {
+                    $summary['errors'][] = "WebP [{$file}]: " . $e->getMessage();
+                }
+            }
+        }
+
+        return $summary;
+    }
+
+    // ------------------------------------------------------------------
+    //  CSS Minification
+    // ------------------------------------------------------------------
+
+    /**
+     * Minify a CSS string by stripping comments and collapsing whitespace.
+     */
+    public function minifyCss(string $css): string
+    {
+        // Remove multi-line comments
+        $css = preg_replace('!/\*.*?\*/!s', '', $css);
+
+        // Collapse whitespace
+        $css = preg_replace('/\s+/', ' ', $css);
+
+        // Remove spaces around structural characters
+        $css = preg_replace('/\s*([{}:;,>~+])\s*/', '$1', $css);
+
+        // Remove trailing semicolons before closing braces
+        $css = str_replace(';}', '}', $css);
+
+        return trim($css);
+    }
+
+    // ------------------------------------------------------------------
+    //  JS Minification
+    // ------------------------------------------------------------------
+
+    /**
+     * Minify a JavaScript string.
+     *
+     * This is a lightweight minifier that strips comments and collapses
+     * whitespace.  It is intentionally conservative to avoid breaking
+     * code — it does NOT rename variables or perform advanced transforms.
+     */
+    public function minifyJs(string $js): string
+    {
+        // Remove multi-line comments (but not URLs like http://)
+        $js = preg_replace('#/\*[\s\S]*?\*/#', '', $js);
+
+        // Remove single-line comments (// ...) but not URLs (http://, https://)
+        // Match // comments only when preceded by start-of-line or whitespace/semicolons
+        $js = preg_replace('#(?<=^|[\s;,{}()\[\]])//[^\n]*#m', '', $js);
+
+        // Collapse multiple blank lines and trim lines
+        $lines = explode("\n", $js);
+        $result = [];
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if ($trimmed !== '') {
+                $result[] = $trimmed;
+            }
+        }
+        $js = implode("\n", $result);
+
+        // Collapse runs of whitespace (spaces/tabs) within each line
+        $js = preg_replace('/[ \t]+/', ' ', $js);
+
+        return trim($js);
+    }
+
+    // ------------------------------------------------------------------
+    //  WebP Conversion
+    // ------------------------------------------------------------------
+
+    /**
+     * Check whether the server can convert images to WebP.
+     */
+    public function canConvertWebp(): bool
+    {
+        // Check GD
+        if (function_exists('imagewebp') && function_exists('imagecreatefromjpeg')) {
             return true;
+        }
+
+        // Check Imagick
+        if (class_exists('Imagick')) {
+            try {
+                $formats = \Imagick::queryFormats('WEBP');
+                if (!empty($formats)) {
+                    return true;
+                }
+            } catch (\Exception $e) {
+                // Imagick available but WebP not supported
+            }
         }
 
         return false;
     }
-    
-    private function getPath() {
-        $path = $_SERVER['REQUEST_URI'] ?? '/';
-        $path = parse_url($path, PHP_URL_PATH);
-        $path = rtrim($path, '/');
-        return $path ?: '/';
-    }
-    
-    private function handleAPI($path) {
-        // Extract API endpoint: /api/daily-js-data -> daily-js-data
-        $endpoint = substr($path, 5); // Remove '/api/'
-        
-        // Sanitize endpoint name
-        $endpoint = preg_replace('/[^a-zA-Z0-9_-]/', '', $endpoint);
-        
-        // Look for JSON file
-        $jsonFile = API_DATA_DIR . '/' . $endpoint . '.json';
-        
-        if (!file_exists($jsonFile)) {
-            http_response_code(404);
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Endpoint not found']);
-            return;
+
+    /**
+     * Convert a JPEG or PNG image to WebP.
+     */
+    public function convertToWebp(string $sourcePath, string $destPath): void
+    {
+        if (!file_exists($sourcePath)) {
+            throw new \RuntimeException("Source image not found: {$sourcePath}");
         }
-        
-        // Read and serve JSON
-        $jsonData = file_get_contents($jsonFile);
-        
-        // Validate JSON
-        json_decode($jsonData);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            http_response_code(500);
-            header('Content-Type: application/json');
-            echo json_encode(['error' => 'Invalid JSON data']);
-            return;
-        }
-        
-        // Set headers
-        header('Content-Type: application/json');
-        header('X-Content-Type-Options: nosniff');
-        header('Access-Control-Allow-Origin: *'); // Remove if you want CORS protection
-        
-        if (CACHE_ENABLED) {
-            header('Cache-Control: public, max-age=' . CACHE_TIME);
-        }
-        
-        echo $jsonData;
-    }
-    
-    private function handleBlog($path) {
-        // Extract slug: /blog/my-post -> my-post
-        $slug = substr($path, 6); // Remove '/blog/'
-        
-        // Sanitize slug
-        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $slug);
-        
-        // Look for markdown file
-        $mdFile = BLOG_DIR . '/' . $slug . '.md';
-        
-        if (!file_exists($mdFile)) {
-            return $this->handle404();
-        }
-        
-        // Parse markdown
-        $markdown = file_get_contents($mdFile);
-        
-        // Extract frontmatter (optional)
-        $frontmatter = [];
-        $content = $markdown;
-        
-        if (preg_match('/^---\s*\n(.*?)\n---\s*\n(.*)$/s', $markdown, $matches)) {
-            // Parse YAML-like frontmatter
-            $frontmatterText = $matches[1];
-            $content = $matches[2];
-            
-            foreach (explode("\n", $frontmatterText) as $line) {
-                if (preg_match('/^(\w+):\s*(.+)$/', $line, $m)) {
-                    $frontmatter[trim($m[1])] = trim($m[2]);
+
+        $ext = strtolower(pathinfo($sourcePath, PATHINFO_EXTENSION));
+
+        // Try GD first
+        if (function_exists('imagewebp')) {
+            $image = null;
+
+            if (in_array($ext, ['jpg', 'jpeg']) && function_exists('imagecreatefromjpeg')) {
+                $image = @imagecreatefromjpeg($sourcePath);
+            } elseif ($ext === 'png' && function_exists('imagecreatefrompng')) {
+                $image = @imagecreatefrompng($sourcePath);
+                if ($image) {
+                    // Preserve transparency by converting to true-color with alpha
+                    imagepalettetotruecolor($image);
+                    imagealphablending($image, true);
+                    imagesavealpha($image, true);
                 }
             }
-        }
-        
-        // Convert markdown to HTML
-        $html = $this->markdown->text($content);
-        
-        // Load template
-        $this->renderTemplate('blog', [
-            'title' => $frontmatter['title'] ?? ucwords(str_replace('-', ' ', $slug)),
-            'content' => $html,
-            'date' => $frontmatter['date'] ?? '',
-            'slug' => $slug
-        ]);
-    }
-    
-    private function handleHome() {
-        // Get list of blog posts
-        $posts = [];
-        if (is_dir(BLOG_DIR)) {
-            $files = glob(BLOG_DIR . '/*.md');
-            foreach ($files as $file) {
-                $slug = basename($file, '.md');
-                $content = file_get_contents($file);
-                
-                // Extract frontmatter
-                $title = ucwords(str_replace('-', ' ', $slug));
-                $date = '';
-                
-                if (preg_match('/^---\s*\n(.*?)\n---/s', $content, $matches)) {
-                    if (preg_match('/title:\s*(.+)$/m', $matches[1], $m)) {
-                        $title = trim($m[1]);
-                    }
-                    if (preg_match('/date:\s*(.+)$/m', $matches[1], $m)) {
-                        $date = trim($m[1]);
-                    }
+
+            if ($image) {
+                $dir = dirname($destPath);
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
                 }
-                
-                $posts[] = [
-                    'slug' => $slug,
-                    'title' => $title,
-                    'date' => $date
-                ];
+                $result = imagewebp($image, $destPath, $this->webpQuality);
+                imagedestroy($image);
+
+                if (!$result) {
+                    throw new \RuntimeException("GD imagewebp() failed for: {$sourcePath}");
+                }
+                return;
             }
-            
-            // Sort by date (newest first)
-            usort($posts, function($a, $b) {
-                return strcmp($b['date'], $a['date']);
-            });
         }
-        
-        $this->renderTemplate('home', ['posts' => $posts]);
-    }
-    
-    private function handle404() {
-        http_response_code(404);
-        $this->renderTemplate('404', []);
-    }
-    
-    private function renderTemplate($template, $data = []) {
-        extract($data);
-        
-        $templateFile = TEMPLATES_DIR . '/' . $template . '.php';
-        
-        if (!file_exists($templateFile)) {
-            // Fallback to simple output
-            echo "Template not found: $template";
+
+        // Fall back to Imagick
+        if (class_exists('Imagick')) {
+            $imagick = new \Imagick($sourcePath);
+            $imagick->setImageFormat('webp');
+            $imagick->setImageCompressionQuality($this->webpQuality);
+
+            $dir = dirname($destPath);
+            if (!is_dir($dir)) {
+                mkdir($dir, 0755, true);
+            }
+
+            $imagick->writeImage($destPath);
+            $imagick->clear();
+            $imagick->destroy();
             return;
         }
-        
-        // Start output buffering to capture template content
-        ob_start();
-        require $templateFile;
-        $content = ob_get_clean();
-        
-        // Determine layout (default to _layout.php, but allow override)
-        $layout = $layout ?? '_layout';
-        $layoutFile = TEMPLATES_DIR . '/' . $layout . '.php';
-        
-        if (file_exists($layoutFile)) {
-            require $layoutFile;
-        } else {
-            // If no layout exists, just echo content
-            echo $content;
+
+        throw new \RuntimeException("No suitable image library available for WebP conversion.");
+    }
+
+    // ------------------------------------------------------------------
+    //  File helpers
+    // ------------------------------------------------------------------
+
+    /**
+     * Recursively find files by extension, excluding the dist/ directory.
+     *
+     * @return string[]
+     */
+    private function findFiles(string $dir, string $extension): array
+    {
+        $files = [];
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS)
+        );
+
+        foreach ($iterator as $file) {
+            // Skip anything inside the dist directory
+            if (strpos($file->getPathname(), $this->distDir) === 0) {
+                continue;
+            }
+            if ($file->isFile() && strtolower($file->getExtension()) === $extension) {
+                $files[] = $file->getPathname();
+            }
         }
+        sort($files);
+        return $files;
+    }
+
+    /**
+     * Find JPEG and PNG images, excluding the dist/ directory.
+     *
+     * @return string[]
+     */
+    private function findImages(string $dir): array
+    {
+        $exts = ['jpg', 'jpeg', 'png'];
+        $files = [];
+
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS)
+        );
+
+        foreach ($iterator as $file) {
+            if (strpos($file->getPathname(), $this->distDir) === 0) {
+                continue;
+            }
+            if ($file->isFile() && in_array(strtolower($file->getExtension()), $exts)) {
+                $files[] = $file->getPathname();
+            }
+        }
+        sort($files);
+        return $files;
+    }
+
+    /**
+     * Get a path relative to the project root.
+     */
+    private function relativePath(string $absolute): string
+    {
+        return ltrim(str_replace($this->basePath, '', $absolute), '/');
+    }
+
+    /**
+     * Build the dist output path for a minified file.
+     * e.g. assets/style.css → assets/dist/style.min.css
+     */
+    private function distPath(string $relativeSrc, string $newExt): string
+    {
+        $info     = pathinfo($relativeSrc);
+        $basename = $info['filename'] . '.' . $newExt;
+        // Place output flat in dist/ preserving any subdirectory under assets/
+        $subDir   = str_replace('assets/', '', $info['dirname']);
+        $subDir   = ($subDir === 'assets' || $subDir === '.') ? '' : $subDir;
+
+        $outDir = $this->distDir . ($subDir ? '/' . $subDir : '');
+        return $outDir . '/' . $basename;
+    }
+
+    /**
+     * Build the dist output path for a WebP file.
+     * e.g. assets/images/photo.jpg → assets/dist/images/photo.webp
+     */
+    private function webpPath(string $relativeSrc): string
+    {
+        $info   = pathinfo($relativeSrc);
+        $subDir = str_replace('assets/', '', $info['dirname']);
+        $subDir = ($subDir === 'assets' || $subDir === '.') ? '' : $subDir;
+
+        $outDir = $this->distDir . ($subDir ? '/' . $subDir : '');
+        return $outDir . '/' . $info['filename'] . '.webp';
+    }
+
+    private function ensureDistDir(): void
+    {
+        if (!is_dir($this->distDir)) {
+            mkdir($this->distDir, 0755, true);
+        }
+    }
+
+    private function writeFile(string $path, string $content): void
+    {
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+        file_put_contents($path, $content, LOCK_EX);
     }
 }
 </file>
 
-<file path="lib/SimpleMarkdown.php">
+<file path="lib/Config.php">
 <?php
 
-// Simple Parsedown class (inline to avoid dependencies)
-class SimpleMarkdown {
-    public function text($text) {
-        // Security: Escape HTML to prevent XSS
-        $text = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
+/**
+ * Simple configuration loader
+ * Loads environment variables from .env file if present
+ */
+class Config {
+    public static function load() {
+        $envFile = __DIR__ . '/../.env';
 
-        // Headers
-        $text = preg_replace('/^### (.+)$/m', '<h3>$1</h3>', $text);
-        $text = preg_replace('/^## (.+)$/m', '<h2>$1</h2>', $text);
-        $text = preg_replace('/^# (.+)$/m', '<h1>$1</h1>', $text);
-        
-        // Bold and italic
-        $text = preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', $text);
-        $text = preg_replace('/\*(.+?)\*/', '<em>$1</em>', $text);
-        
-        // Links
-        $text = preg_replace('/\[(.+?)\]\((.+?)\)/', '<a href="$2">$1</a>', $text);
-        
-        // Code blocks
-        $text = preg_replace('/```(.+?)```/s', '<pre><code>$1</code></pre>', $text);
-        $text = preg_replace('/`(.+?)`/', '<code>$1</code>', $text);
-        
-        // Lists
-        $text = preg_replace('/^\* (.+)$/m', '<li>$1</li>', $text);
-        $text = preg_replace('/(<li>.*<\/li>)/s', '<ul>$1</ul>', $text);
-        
-        // Paragraphs
-        $text = preg_replace('/\n\n/', '</p><p>', $text);
-        $text = '<p>' . $text . '</p>';
-        
-        // Clean up empty paragraphs
-        $text = preg_replace('/<p>\s*<\/p>/', '', $text);
-        $text = preg_replace('/<p>(<h[1-6]>)/', '$1', $text);
-        $text = preg_replace('/(<\/h[1-6]>)<\/p>/', '$1', $text);
-        $text = preg_replace('/<p>(<ul>)/', '$1', $text);
-        $text = preg_replace('/(<\/ul>)<\/p>/', '$1', $text);
-        $text = preg_replace('/<p>(<pre>)/', '$1', $text);
-        $text = preg_replace('/(<\/pre>)<\/p>/', '$1', $text);
-        
-        return $text;
+        if (!file_exists($envFile)) {
+            return;
+        }
+
+        $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+
+        foreach ($lines as $line) {
+            // Skip comments
+            if (strpos(trim($line), '#') === 0) {
+                continue;
+            }
+
+            // Parse KEY=VALUE
+            if (strpos($line, '=') !== false) {
+                list($key, $value) = explode('=', $line, 2);
+                $key = trim($key);
+                $value = trim($value);
+
+                // Remove quotes if present
+                if (preg_match('/^(["\'])(.*)\\1$/', $value, $matches)) {
+                    $value = $matches[2];
+                }
+
+                // Set as environment variable if not already set
+                if (!getenv($key)) {
+                    putenv("$key=$value");
+                }
+            }
+        }
     }
 }
 </file>
 
-<file path="templates/_layout.php">
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle ?? 'My Site') ?></title>
-    <link rel="stylesheet" href="/assets/style.css">
-</head>
-<body class="<?= htmlspecialchars($bodyClass ?? '') ?>">
-    
-    <?= $content ?>
+<file path="lib/RssFeed.php">
+<?php
 
-</body>
-</html>
+/**
+ * RSS 2.0 Feed Generator
+ *
+ * Scans the blog directory for markdown posts, parses their frontmatter,
+ * and produces a valid RSS 2.0 XML document. No external dependencies.
+ */
+class RssFeed
+{
+    /** @var int Maximum items to include in the feed */
+    private $maxItems;
+
+    /** @var string Absolute path to the blog directory */
+    private $blogDir;
+
+    /** @var string Site base URL (no trailing slash) */
+    private $siteUrl;
+
+    /** @var string Site / channel title */
+    private $siteTitle;
+
+    /** @var string Short description of the blog */
+    private $siteDescription;
+
+    /** @var string Language code (e.g. en-us) */
+    private $language;
+
+    public function __construct()
+    {
+        $this->blogDir         = defined('BLOG_DIR') ? BLOG_DIR : __DIR__ . '/../blog';
+        $this->maxItems        = defined('RSS_MAX_ITEMS') ? RSS_MAX_ITEMS : 20;
+        $this->siteUrl         = rtrim(getenv('SITE_URL') ?: 'http://localhost', '/');
+        $this->siteTitle       = getenv('SITE_TITLE') ?: 'My Site';
+        $this->siteDescription = getenv('SITE_DESCRIPTION') ?: '';
+        $this->language        = getenv('SITE_LANGUAGE') ?: 'en-us';
+    }
+
+    /**
+     * Generate the full RSS 2.0 XML string.
+     */
+    public function generate(): string
+    {
+        $posts = $this->collectPosts();
+
+        $dom = new DOMDocument('1.0', 'UTF-8');
+        $dom->formatOutput = true;
+
+        $rss = $dom->createElement('rss');
+        $rss->setAttribute('version', '2.0');
+        $rss->setAttribute('xmlns:atom', 'http://www.w3.org/2005/Atom');
+        $dom->appendChild($rss);
+
+        $channel = $dom->createElement('channel');
+        $rss->appendChild($channel);
+
+        // Channel metadata
+        $channel->appendChild($dom->createElement('title', $this->xmlSafe($this->siteTitle)));
+        $channel->appendChild($dom->createElement('link', $this->xmlSafe($this->siteUrl)));
+        $channel->appendChild($dom->createElement('description', $this->xmlSafe($this->siteDescription)));
+        $channel->appendChild($dom->createElement('language', $this->xmlSafe($this->language)));
+
+        // Atom self-link (recommended for valid feeds)
+        $atomLink = $dom->createElement('atom:link');
+        $atomLink->setAttribute('href', $this->siteUrl . '/rss.xml');
+        $atomLink->setAttribute('rel', 'self');
+        $atomLink->setAttribute('type', 'application/rss+xml');
+        $channel->appendChild($atomLink);
+
+        // Last build date
+        $channel->appendChild($dom->createElement('lastBuildDate', date(DATE_RFC2822)));
+
+        // Items
+        foreach ($posts as $post) {
+            $item = $dom->createElement('item');
+
+            $item->appendChild($dom->createElement('title', $this->xmlSafe($post['title'])));
+
+            $postLink = $this->siteUrl . '/blog/' . rawurlencode($post['slug']);
+            $item->appendChild($dom->createElement('link', $this->xmlSafe($postLink)));
+
+            // Use the link as a permalink GUID
+            $guid = $dom->createElement('guid', $this->xmlSafe($postLink));
+            $guid->setAttribute('isPermaLink', 'true');
+            $item->appendChild($guid);
+
+            if (!empty($post['date'])) {
+                $timestamp = strtotime($post['date']);
+                if ($timestamp !== false) {
+                    $item->appendChild($dom->createElement('pubDate', date(DATE_RFC2822, $timestamp)));
+                }
+            }
+
+            if (!empty($post['description'])) {
+                $desc = $dom->createElement('description');
+                $desc->appendChild($dom->createCDATASection($post['description']));
+                $item->appendChild($desc);
+            }
+
+            $channel->appendChild($item);
+        }
+
+        return $dom->saveXML();
+    }
+
+    // ------------------------------------------------------------------
+    // Internal helpers
+    // ------------------------------------------------------------------
+
+    /**
+     * Collect blog posts, sorted newest-first, limited to $maxItems.
+     *
+     * @return array<int, array{slug: string, title: string, date: string, description: string}>
+     */
+    private function collectPosts(): array
+    {
+        if (!is_dir($this->blogDir)) {
+            return [];
+        }
+
+        $files = glob($this->blogDir . '/*.md');
+        if ($files === false) {
+            return [];
+        }
+
+        $posts = [];
+
+        foreach ($files as $file) {
+            $slug    = basename($file, '.md');
+            $raw     = file_get_contents($file);
+            if ($raw === false) {
+                continue;
+            }
+
+            $post = $this->parseFrontmatter($raw, $slug);
+            $posts[] = $post;
+        }
+
+        // Sort by date descending
+        usort($posts, function ($a, $b) {
+            return strcmp($b['date'], $a['date']);
+        });
+
+        return array_slice($posts, 0, $this->maxItems);
+    }
+
+    /**
+     * Parse YAML-like frontmatter and extract a short description.
+     *
+     * @return array{slug: string, title: string, date: string, description: string}
+     */
+    private function parseFrontmatter(string $raw, string $slug): array
+    {
+        $title       = ucwords(str_replace('-', ' ', $slug));
+        $date        = '';
+        $description = '';
+        $content     = $raw;
+
+        if (preg_match('/^---\s*\n(.*?)\n---\s*\n(.*)$/s', $raw, $matches)) {
+            $frontmatterText = $matches[1];
+            $content         = $matches[2];
+
+            foreach (explode("\n", $frontmatterText) as $line) {
+                if (preg_match('/^(\w+):\s*(.+)$/', $line, $m)) {
+                    $key   = trim($m[1]);
+                    $value = trim($m[2]);
+                    switch ($key) {
+                        case 'title':
+                            $title = $value;
+                            break;
+                        case 'date':
+                            $date = $value;
+                            break;
+                        case 'description':
+                            $description = $value;
+                            break;
+                    }
+                }
+            }
+        }
+
+        // If no explicit description, derive one from the content body.
+        if (empty($description)) {
+            $description = $this->makeExcerpt($content);
+        }
+
+        return [
+            'slug'        => $slug,
+            'title'       => $title,
+            'date'        => $date,
+            'description' => $description,
+        ];
+    }
+
+    /**
+     * Build a plain-text excerpt (~200 chars) from markdown content.
+     */
+    private function makeExcerpt(string $markdown, int $maxLength = 200): string
+    {
+        // Strip common markdown syntax for a rough plain-text version.
+        $text = $markdown;
+
+        // Remove headings markers
+        $text = preg_replace('/^#{1,6}\s+/m', '', $text);
+        // Remove images
+        $text = preg_replace('/!\[.*?\]\(.*?\)/', '', $text);
+        // Collapse links to their text
+        $text = preg_replace('/\[([^\]]+)\]\([^\)]+\)/', '$1', $text);
+        // Remove bold/italic markers
+        $text = preg_replace('/[*_]{1,3}/', '', $text);
+        // Remove code fences and inline code
+        $text = preg_replace('/```[\s\S]*?```/', '', $text);
+        $text = preg_replace('/`[^`]+`/', '', $text);
+        // Remove horizontal rules
+        $text = preg_replace('/^[-*_]{3,}\s*$/m', '', $text);
+        // Remove list markers
+        $text = preg_replace('/^[\s]*[-*+]\s+/m', '', $text);
+        $text = preg_replace('/^[\s]*\d+\.\s+/m', '', $text);
+        // Collapse whitespace
+        $text = preg_replace('/\s+/', ' ', $text);
+        $text = trim($text);
+
+        if (mb_strlen($text) > $maxLength) {
+            $text = mb_substr($text, 0, $maxLength);
+            // Try to break at a word boundary
+            $lastSpace = mb_strrpos($text, ' ');
+            if ($lastSpace !== false && $lastSpace > $maxLength * 0.6) {
+                $text = mb_substr($text, 0, $lastSpace);
+            }
+            $text .= '…';
+        }
+
+        return $text;
+    }
+
+    /**
+     * Escape a string for safe inclusion as XML text content.
+     */
+    private function xmlSafe(string $value): string
+    {
+        return htmlspecialchars($value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    }
+}
 </file>
 
-<file path="templates/404.php">
-<?php 
-    $pageTitle = '404 - Page Not Found';
-    $bodyClass = 'error-page';
-?>
+<file path="projects/tabboard.md">
+## Abstract
+Too many tabs? Not enough brain space? TabBoard is a tiny Chrome Extension that acts as a visual bookmarking system specifically designed for "tabs you want to keep open but don't need right now."
 
-    <h1>404</h1>
-    <h2>Page Not Found</h2>
-    <p>The page you're looking for doesn't exist.</p>
-    <a href="/">Go back home</a>
+## Why I Built It
+I have a terrible habit of keeping 50+ tabs open across multiple windows. Standard bookmarking feels too permanent—like filing something away in a cabinet I'll never open again. I needed a middle ground: a place to temporarily stash tabs in a highly visual way.
+
+## Implementation Notes
+This extension uses:
+* The native Chrome Tabs & Windows APIs
+* Simple vanilla JS (no framework overhead)
+* CSS Grid for the visual layout
+
+```javascript
+// Quick snippet from the background worker
+chrome.tabs.query({currentWindow: true}, function(tabs) {
+  const stashedTabs = tabs.map(t => ({
+      title: t.title,
+      url: t.url,
+      icon: t.favIconUrl
+  }));
+  saveToStorage(stashedTabs);
+});
+```
+
+## Future Ideas
+Eventually, I'd like to add the ability to share a "board" of tabs with other people as a simple JSON export or public link.
 </file>
 
-<file path="templates/blog.php">
-<?php 
-    $pageTitle = $title;
-?>
-    
-    <a href="/" class="back-link">← Back to home</a>
-    
-    <article>
-        <h1><?= htmlspecialchars($title) ?></h1>
-        
-        <?php if ($date): ?>
-            <div class="post-date"><?= htmlspecialchars($date) ?></div>
-        <?php endif; ?>
-        
-        <div class="content">
-            <?= $content ?>
-        </div>
-    </article>
-</file>
+<file path="templates/contact.php">
+<?php $pageTitle = 'Contact Us'; ?>
 
-<file path="templates/home.php">
-<?php 
-    $pageTitle = 'My Site';
-?>
-    
-    <h1>Welcome to My Site</h1>
-    
-    <?php if (!empty($posts)): ?>
-        <h2>Recent Posts</h2>
-        <ul class="posts">
-            <?php foreach ($posts as $post): ?>
-                <li class="post-item">
-                    <a href="/blog/<?= htmlspecialchars($post['slug']) ?>">
-                        <?= htmlspecialchars($post['title']) ?>
-                    </a>
-                    <?php if ($post['date']): ?>
-                        <div class="post-date"><?= htmlspecialchars($post['date']) ?></div>
-                    <?php endif; ?>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    <?php else: ?>
-        <p>No posts yet. Create a markdown file in the <code>/blog</code> directory to get started!</p>
-    <?php endif; ?>
+<h1>Contact Us</h1>
+
+<p>This form is powered by <strong>Formspree</strong>. It requires no backend code on your server.</p>
+
+<!-- 
+    1. Go to https://formspree.io/ and create a free account.
+    2. Create a new form.
+    3. Replace 'YOUR_FORM_ID' in the action URL below with the ID they give you.
+-->
+<form action="https://formspree.io/f/YOUR_FORM_ID" method="POST" class="contact-form">
+    <div class="form-group">
+        <label for="email">Your Email</label>
+        <input type="email" id="email" name="email" required placeholder="you@example.com">
+    </div>
+
+    <div class="form-group">
+        <label for="message">Message</label>
+        <textarea id="message" name="message" required rows="5" placeholder="How can we help?"></textarea>
+    </div>
+
+    <button type="submit">Send Message</button>
+</form>
+
+<style>
+    /* Simple form styles scoped to this page */
+    .contact-form {
+        max-width: 500px;
+        margin-top: 2rem;
+    }
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+    .form-group label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+        color: #333;
+    }
+    .form-group input,
+    .form-group textarea {
+        width: 100%;
+        padding: 0.75rem;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        font-family: inherit;
+        font-size: 1rem;
+    }
+    .form-group input:focus,
+    .form-group textarea:focus {
+        border-color: #0066cc;
+        outline: none;
+        box-shadow: 0 0 0 2px rgba(0,102,204,0.1);
+    }
+    button[type="submit"] {
+        background-color: #0066cc;
+        color: white;
+        border: none;
+        padding: 0.75rem 1.5rem;
+        font-size: 1rem;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+    button[type="submit"]:hover {
+        background-color: #0052a3;
+    }
+</style>
 </file>
 
 <file path="templates/test-this.php">
@@ -649,190 +1339,356 @@ class SimpleMarkdown {
     <h1>Welcome to Test This</h1>
 </file>
 
-<file path=".htaccess">
-RewriteEngine On
-RewriteBase /
+<file path="CHANGELOG-SECURITY.md">
+# Security Fixes Changelog
 
-# Allow access to actual files (like css, images)
-RewriteCond %{REQUEST_FILENAME} -f [OR]
-RewriteCond %{REQUEST_FILENAME} -d
-RewriteRule ^ - [L]
+## Critical Security Vulnerabilities Fixed
 
-# Route everything else to index.php
-RewriteRule ^ index.php [QSA,L]
+### 1. XSS Vulnerability in Markdown Parser ✅ FIXED
+**Severity:** Critical
+**Issue:** Markdown parser allowed `javascript:` URLs and other dangerous protocols in links
+**Fix:**
+- Added `sanitizeUrl()` method that blocks dangerous protocols (javascript:, data:, vbscript:, file:)
+- Only allows http://, https://, mailto:, and relative URLs
+- All link text is properly escaped with `htmlspecialchars()`
+- Added `rel="noopener noreferrer"` to all links
+
+### 2. Path Traversal Vulnerabilities ✅ FIXED
+**Severity:** Critical
+**Issue:** Insufficient validation allowed potential directory traversal
+**Fix:**
+- Added `realpath()` validation in all file operations
+- Strict boundary checks ensure files are within allowed directories
+- Empty slugs after sanitization are now rejected
+- Applied to: API endpoints, blog posts, templates, and generic pages
+
+### 3. CORS Wide Open ✅ FIXED
+**Severity:** High
+**Issue:** `Access-Control-Allow-Origin: *` allowed any domain to access API
+**Fix:**
+- Removed wildcard CORS
+- Implemented whitelist-based origin validation
+- Default: same-origin only
+- Configurable via `ALLOWED_ORIGINS` constant
+
+### 4. Missing Content Security Policy ✅ FIXED
+**Severity:** High
+**Issue:** No CSP headers made XSS exploitation easier
+**Fix:**
+- Comprehensive CSP headers implemented
+- Restricts script sources, styles, images, fonts
+- Prevents inline script execution (with exceptions for inline styles)
+- Configurable for different needs
+
+### 5. No Rate Limiting ✅ FIXED
+**Severity:** High
+**Issue:** API and blog endpoints could be hammered without restriction
+**Fix:**
+- File-based rate limiting system implemented
+- Default: 60 requests per 60 seconds per IP
+- Separate limits for API and blog endpoints
+- Returns 429 status with Retry-After header
+- Configurable limits
+
+### 6. Unsafe Variable Extraction ✅ FIXED
+**Severity:** Medium
+**Issue:** `extract($data)` could overwrite existing variables
+**Fix:**
+- Replaced `extract()` with explicit variable assignment
+- Only safe, expected variables are passed to templates
+- Prevents variable injection attacks
+
+### 7. Unvalidated Frontmatter ✅ FIXED
+**Severity:** Medium
+**Issue:** Frontmatter could inject arbitrary variables
+**Fix:**
+- Whitelist of allowed frontmatter keys (title, date, author, description)
+- Only whitelisted keys are processed
+- All values are sanitized
+
+### 8. No Input Size Limits ✅ FIXED
+**Severity:** Medium
+**Issue:** Large files could cause memory exhaustion
+**Fix:**
+- Markdown files limited to 500KB
+- JSON API files limited to 1MB
+- Proper error handling for oversized files
+
+### 9. Missing Security Headers ✅ FIXED
+**Severity:** Medium
+**Issue:** Missing important security headers
+**Fix:**
+- Added `X-Frame-Options: DENY`
+- Added `X-XSS-Protection: 1; mode=block`
+- Added `Strict-Transport-Security` (when HTTPS detected)
+- Added `Permissions-Policy`
+- Added `Referrer-Policy: strict-origin-when-cross-origin`
+
+### 10. Error Information Disclosure ✅ FIXED
+**Severity:** Medium
+**Issue:** PHP errors could expose file paths and system info
+**Fix:**
+- Environment-based error handling
+- Production mode hides error details
+- Errors logged to server logs only
+- Generic error messages for users
+
+### 11. Direct File Access ✅ FIXED
+**Severity:** Medium
+**Issue:** .md and .json files accessible directly via URL
+**Fix:**
+- Updated .htaccess to block direct access to .md files
+- Blocked direct access to .json data files
+- Blocked access to .git directory
+- Blocked access to hidden files (.env, etc.)
+- Disabled directory browsing
+
+### 12. Poor Cache Implementation ✅ FIXED
+**Severity:** Low
+**Issue:** Cache headers without validation
+**Fix:**
+- Added ETag support
+- Added Last-Modified headers
+- Proper 304 Not Modified responses
+- Client-side cache validation
+
+### 13. ReDoS Vulnerability ✅ FIXED
+**Severity:** Low
+**Issue:** Greedy regex patterns could cause denial of service
+**Fix:**
+- Changed regex quantifiers to non-greedy (`+?` instead of `+`)
+- Added input size limits as additional protection
+- Proper error handling for markdown parsing
+
+## New Security Features Added
+
+### Rate Limiting System
+- File-based implementation (no external dependencies)
+- Per-IP tracking
+- Configurable limits and time windows
+- Automatic cleanup of old requests
+
+### Environment Configuration
+- `.env` file support for configuration
+- Separate development/production modes
+- Secure defaults
+- `.env.example` template provided
+
+### Security Documentation
+- Comprehensive SECURITY.md guide
+- Production deployment checklist
+- Configuration examples
+- Monitoring recommendations
+
+### Improved Error Handling
+- Try-catch blocks for critical operations
+- Proper HTTP status codes
+- Logging for debugging
+- User-friendly error messages
+
+## Files Modified
+
+- `index.php` - Added security headers, error handling, configuration
+- `lib/Router.php` - Added rate limiting, path validation, improved caching
+- `lib/SimpleMarkdown.php` - Complete rewrite with XSS protection
+- `templates/blog.php` - Fixed variable name for content output
+- `.htaccess` - Added file access restrictions
+
+## Files Created
+
+- `lib/Config.php` - Environment configuration loader
+- `.env.example` - Configuration template
+- `SECURITY.md` - Security documentation
+- `.gitignore` - Prevent committing sensitive files
+- `CHANGELOG-SECURITY.md` - This file
+
+## Testing Recommendations
+
+1. Test XSS protection with malicious markdown:
+   ```markdown
+   [Click me](javascript:alert('XSS'))
+   [Click me](data:text/html,<script>alert('XSS')</script>)
+   ```
+
+2. Test path traversal attempts:
+   ```
+   /blog/../../../etc/passwd
+   /api/../../../etc/passwd
+   ```
+
+3. Test rate limiting:
+   ```bash
+   for i in {1..70}; do curl http://localhost:8000/api/daily-js-data; done
+   ```
+
+4. Verify security headers:
+   ```bash
+   curl -I http://localhost:8000/
+   ```
+
+5. Test file access restrictions:
+   ```
+   http://localhost:8000/blog/getting-started.md (should be blocked)
+   http://localhost:8000/api-data/recipes.json (should be blocked)
+   ```
+
+## Production Deployment Checklist
+
+- [ ] Copy `.env.example` to `.env`
+- [ ] Set `ENVIRONMENT=production`
+- [ ] Configure HTTPS
+- [ ] Set appropriate rate limits
+- [ ] Configure CORS if needed
+- [ ] Test all security headers
+- [ ] Run security scanner
+- [ ] Set up monitoring and logging
+- [ ] Configure automated backups
+- [ ] Review CSP headers for your specific needs
+
+## Remaining Recommendations
+
+While the application is now production-ready, consider:
+
+1. **Web Application Firewall (WAF)** - Cloudflare, AWS WAF, or similar
+2. **DDoS Protection** - CDN with DDoS mitigation
+3. **Database Backend** - For dynamic content and better performance
+4. **Redis/Memcached** - For improved rate limiting and caching
+5. **Automated Security Scanning** - Regular vulnerability assessments
+6. **Security Monitoring** - Real-time threat detection
+7. **Regular Updates** - Keep PHP and dependencies updated
 </file>
 
-<file path="example-api-usage.html">
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>API Example - Consuming JSON Endpoints</title>
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            max-width: 800px;
-            margin: 0 auto;
-            padding: 2rem 1rem;
-        }
-        h1 { margin-bottom: 2rem; }
-        .example {
-            background: #f4f4f4;
-            padding: 1.5rem;
-            border-radius: 8px;
-            margin-bottom: 2rem;
-        }
-        .example h2 {
-            margin-bottom: 1rem;
-            color: #0066cc;
-        }
-        #tips-list, #recipes-list {
-            background: white;
-            padding: 1rem;
-            border-radius: 4px;
-            margin-top: 1rem;
-        }
-        .tip-item, .recipe-item {
-            padding: 0.75rem;
-            border-bottom: 1px solid #eee;
-        }
-        .tip-item:last-child, .recipe-item:last-child {
-            border-bottom: none;
-        }
-        .loading {
-            color: #666;
-            font-style: italic;
-        }
-        code {
-            background: #fff;
-            padding: 0.2rem 0.4rem;
-            border-radius: 3px;
-            font-family: 'Monaco', monospace;
-            font-size: 0.9em;
-        }
-        pre {
-            background: #fff;
-            padding: 1rem;
-            border-radius: 4px;
-            overflow-x: auto;
-            margin-top: 1rem;
-        }
-    </style>
-</head>
-<body>
-    <h1>API Consumption Example</h1>
-    
-    <div class="example">
-        <h2>JavaScript Tips API</h2>
-        <p>Fetching from: <code>/api/daily-js-data</code></p>
-        <div id="tips-list" class="loading">Loading...</div>
-    </div>
-
-    <div class="example">
-        <h2>Recipes API</h2>
-        <p>Fetching from: <code>/api/recipes</code></p>
-        <div id="recipes-list" class="loading">Loading...</div>
-    </div>
-
-    <div class="example">
-        <h2>How It Works</h2>
-        <pre><code>// Simple fetch example
-fetch('/api/daily-js-data')
-    .then(res => res.json())
-    .then(data => {
-        console.log(data);
-        // Use the data...
-    });</code></pre>
-    </div>
-
-    <script>
-        // Fetch JavaScript tips
-        fetch('/api/daily-js-data')
-            .then(response => response.json())
-            .then(data => {
-                const container = document.getElementById('tips-list');
-                
-                if (data.data && data.data.length > 0) {
-                    container.innerHTML = data.data.map(tip => `
-                        <div class="tip-item">
-                            <strong>${tip.title}</strong><br>
-                            <small>${tip.content}</small><br>
-                            <small style="color: #666;">${tip.date}</small>
-                        </div>
-                    `).join('');
-                } else {
-                    container.innerHTML = '<p>No tips available</p>';
-                }
-            })
-            .catch(error => {
-                document.getElementById('tips-list').innerHTML = 
-                    `<p style="color: red;">Error: ${error.message}</p>`;
-            });
-
-        // Fetch recipes
-        fetch('/api/recipes')
-            .then(response => response.json())
-            .then(data => {
-                const container = document.getElementById('recipes-list');
-                
-                if (data.recipes && data.recipes.length > 0) {
-                    container.innerHTML = data.recipes.map(recipe => `
-                        <div class="recipe-item">
-                            <strong>${recipe.name}</strong> (${recipe.servings} servings)<br>
-                            <small>Ingredients: ${recipe.ingredients.join(', ')}</small><br>
-                            <small style="color: #0a0;">🌱 Vegan</small>
-                        </div>
-                    `).join('');
-                } else {
-                    container.innerHTML = '<p>No recipes available</p>';
-                }
-            })
-            .catch(error => {
-                document.getElementById('recipes-list').innerHTML = 
-                    `<p style="color: red;">Error: ${error.message}</p>`;
-            });
-    </script>
-</body>
-</html>
-</file>
-
-<file path="index.php">
+<file path="optimize.php">
 <?php
 /**
- * Simple PHP Static Site Generator & Router
- * Handles markdown pages, JSON APIs, and static routing
+ * Asset Optimization Script
+ *
+ * Run from the command line or visit via the browser to minify CSS/JS
+ * and convert images to WebP.
+ *
+ * CLI:   php optimize.php
+ * Web:   https://yoursite.com/optimize.php  (restrict access in production!)
  */
 
-// Configuration
-define('TEMPLATES_DIR', __DIR__ . '/templates');
-define('BLOG_DIR', __DIR__ . '/blog');
-define('API_DATA_DIR', __DIR__ . '/api-data');
-define('CACHE_ENABLED', true);
-define('CACHE_TIME', 3600); // 1 hour
-// Handle PHP built-in server routing
-if (php_sapi_name() === 'cli-server') {
-    $file = __DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-    if (is_file($file)) {
-        return false;
+// Only allow CLI or local/dev access
+$isCli = (php_sapi_name() === 'cli');
+if (!$isCli) {
+    // In a web context, restrict to localhost or development environments
+    require_once __DIR__ . '/lib/Config.php';
+    Config::load();
+
+    $isLocal = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1']);
+    $isDev   = getenv('ENVIRONMENT') !== 'production';
+
+    if (!$isLocal && !$isDev) {
+        http_response_code(403);
+        echo 'Access denied. Run this script from the CLI or in a development environment.';
+        exit(1);
     }
 }
 
-// Global Security Headers
-header("X-Frame-Options: DENY");
-header("X-Content-Type-Options: nosniff");
-header("Referrer-Policy: strict-origin-when-cross-origin");
+require_once __DIR__ . '/lib/AssetOptimizer.php';
 
-// Autoload libraries
-require_once __DIR__ . '/lib/SimpleMarkdown.php';
-require_once __DIR__ . '/lib/Router.php';
+// Run optimization
+$optimizer = new AssetOptimizer(__DIR__);
+$summary   = $optimizer->optimize();
 
-// Initialize and route
-$router = new Router();
-$router->route();
+// Output results
+if ($isCli) {
+    echo "=== Asset Optimization Results ===\n\n";
+
+    if (!empty($summary['css'])) {
+        echo "CSS Minified:\n";
+        foreach ($summary['css'] as $entry) {
+            echo "  ✓ {$entry}\n";
+        }
+        echo "\n";
+    }
+
+    if (!empty($summary['js'])) {
+        echo "JS Minified:\n";
+        foreach ($summary['js'] as $entry) {
+            echo "  ✓ {$entry}\n";
+        }
+        echo "\n";
+    }
+
+    if (!empty($summary['webp'])) {
+        echo "WebP Converted:\n";
+        foreach ($summary['webp'] as $entry) {
+            echo "  ✓ {$entry}\n";
+        }
+        echo "\n";
+    }
+
+    if ($optimizer->canConvertWebp()) {
+        if (empty($summary['webp'])) {
+            echo "WebP: No images found to convert.\n\n";
+        }
+    } else {
+        echo "WebP: Skipped (GD with WebP support or Imagick not available).\n\n";
+    }
+
+    if (!empty($summary['errors'])) {
+        echo "Errors:\n";
+        foreach ($summary['errors'] as $error) {
+            echo "  ✗ {$error}\n";
+        }
+        echo "\n";
+    }
+
+    $total = count($summary['css']) + count($summary['js']) + count($summary['webp']);
+    echo "Done. {$total} file(s) optimized.\n";
+} else {
+    // HTML output for browser
+    header('Content-Type: text/html; charset=UTF-8');
+    echo '<!DOCTYPE html><html><head><title>Asset Optimization</title>';
+    echo '<style>body{font-family:monospace;max-width:700px;margin:2rem auto;padding:1rem}';
+    echo '.ok{color:green}.err{color:red}h1{font-size:1.2rem}</style></head><body>';
+    echo '<h1>Asset Optimization Results</h1>';
+
+    if (!empty($summary['css'])) {
+        echo '<h2>CSS Minified</h2><ul>';
+        foreach ($summary['css'] as $entry) {
+            echo '<li class="ok">' . htmlspecialchars($entry) . '</li>';
+        }
+        echo '</ul>';
+    }
+
+    if (!empty($summary['js'])) {
+        echo '<h2>JS Minified</h2><ul>';
+        foreach ($summary['js'] as $entry) {
+            echo '<li class="ok">' . htmlspecialchars($entry) . '</li>';
+        }
+        echo '</ul>';
+    }
+
+    if (!empty($summary['webp'])) {
+        echo '<h2>WebP Converted</h2><ul>';
+        foreach ($summary['webp'] as $entry) {
+            echo '<li class="ok">' . htmlspecialchars($entry) . '</li>';
+        }
+        echo '</ul>';
+    }
+
+    if (!$optimizer->canConvertWebp()) {
+        echo '<p>WebP conversion skipped (GD with WebP support or Imagick not available).</p>';
+    } elseif (empty($summary['webp'])) {
+        echo '<p>No images found to convert to WebP.</p>';
+    }
+
+    if (!empty($summary['errors'])) {
+        echo '<h2>Errors</h2><ul>';
+        foreach ($summary['errors'] as $error) {
+            echo '<li class="err">' . htmlspecialchars($error) . '</li>';
+        }
+        echo '</ul>';
+    }
+
+    $total = count($summary['css']) + count($summary['js']) + count($summary['webp']);
+    echo "<p><strong>Done.</strong> {$total} file(s) optimized.</p>";
+    echo '</body></html>';
+}
 </file>
 
 <file path="QUICKSTART.md">
@@ -936,6 +1792,1669 @@ Edit `index.php`, find and comment out:
 Check the full README.md for detailed documentation!
 </file>
 
+<file path="SECURITY.md">
+# Security Documentation
+
+## Security Fixes Applied
+
+This application has been hardened with the following security improvements:
+
+### Critical Fixes
+
+1. **XSS Protection in Markdown Parser**
+   - Links are now sanitized to prevent `javascript:` and other dangerous protocols
+   - All markdown content is properly escaped before HTML generation
+   - Added `rel="noopener noreferrer"` to all external links
+
+2. **Path Traversal Prevention**
+   - All file operations now use `realpath()` validation
+   - Strict directory boundary checks prevent accessing files outside allowed directories
+   - Empty slugs after sanitization are rejected
+
+3. **CORS Security**
+   - Removed wildcard CORS (`Access-Control-Allow-Origin: *`)
+   - CORS now requires explicit origin whitelist configuration
+   - Default behavior: same-origin only
+
+4. **Content Security Policy (CSP)**
+   - Comprehensive CSP headers prevent inline script execution
+   - Restricts resource loading to trusted sources
+   - Prevents clickjacking and other injection attacks
+
+5. **Input Validation & Size Limits**
+   - Markdown files limited to 500KB
+   - JSON API files limited to 1MB
+   - Prevents memory exhaustion attacks
+
+### Additional Security Features
+
+6. **Rate Limiting**
+   - File-based rate limiting (60 requests per minute by default)
+   - Separate limits for API and blog endpoints
+   - Returns 429 status with Retry-After header
+
+7. **Security Headers**
+   - `X-Frame-Options: DENY` - Prevents clickjacking
+   - `X-Content-Type-Options: nosniff` - Prevents MIME sniffing
+   - `X-XSS-Protection: 1; mode=block` - Browser XSS protection
+   - `Strict-Transport-Security` - Forces HTTPS (when enabled)
+   - `Permissions-Policy` - Restricts browser features
+
+8. **Error Handling**
+   - Production mode hides error details
+   - Errors logged to server logs only
+   - Generic error messages prevent information disclosure
+
+9. **File Access Protection (.htaccess)**
+   - Blocks direct access to `.md` files
+   - Blocks direct access to `.json` data files
+   - Blocks access to `.git` directory
+   - Blocks access to hidden files (`.env`, etc.)
+   - Disables directory browsing
+
+10. **Improved Cache Headers**
+    - ETag support for efficient caching
+    - Last-Modified headers
+    - Proper 304 Not Modified responses
+
+11. **Removed Unsafe Functions**
+    - Replaced `extract()` with explicit variable assignment
+    - Prevents variable injection vulnerabilities
+
+12. **Frontmatter Validation**
+    - Only allows safe frontmatter keys (title, date, author, description)
+    - Prevents arbitrary variable injection
+
+## Configuration
+
+### Environment Variables
+
+Create a `.env` file (copy from `.env.example`) and configure:
+
+```bash
+# Set to 'production' to hide error details
+ENVIRONMENT=production
+
+# Enable/disable rate limiting
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_REQUESTS=60
+RATE_LIMIT_WINDOW=60
+
+# CORS: Add allowed origins (comma-separated)
+ALLOWED_ORIGINS=https://yourdomain.com,https://app.yourdomain.com
+
+# Only enable if behind trusted proxy
+TRUST_PROXY=false
+```
+
+### HTTPS Configuration
+
+For production, always use HTTPS:
+
+1. Obtain SSL certificate (Let's Encrypt recommended)
+2. Configure your web server to redirect HTTP to HTTPS
+3. The application will automatically send HSTS headers when HTTPS is detected
+
+### Rate Limiting
+
+Rate limiting uses file-based storage in `/tmp/php_router_cache/`. For production:
+
+- Consider using Redis or Memcached for better performance
+- Adjust limits based on your traffic patterns
+- Monitor rate limit hits in your logs
+
+### CORS Configuration
+
+To allow specific origins to access your API:
+
+```php
+// In index.php or .env
+define('ALLOWED_ORIGINS', ['https://example.com', 'https://app.example.com']);
+```
+
+## Production Checklist
+
+Before deploying to production:
+
+- [ ] Set `ENVIRONMENT=production` in configuration
+- [ ] Enable HTTPS and verify HSTS headers
+- [ ] Configure appropriate rate limits
+- [ ] Set up error logging and monitoring
+- [ ] Review and adjust CSP headers for your needs
+- [ ] Configure CORS if needed for API access
+- [ ] Ensure `.htaccess` is active (Apache) or configure equivalent in nginx
+- [ ] Block direct access to data directories at web server level
+- [ ] Set up regular security updates
+- [ ] Configure automated backups
+- [ ] Test all security headers using securityheaders.com
+- [ ] Run security scanner (e.g., OWASP ZAP)
+
+## Monitoring & Logging
+
+Monitor these security events:
+
+- Rate limit violations (429 responses)
+- 404 errors (potential scanning)
+- Failed file access attempts
+- Markdown parsing errors
+- Large file upload attempts
+
+## Remaining Considerations
+
+While this application is now significantly more secure, consider:
+
+1. **Web Application Firewall (WAF)** - Use Cloudflare or similar
+2. **DDoS Protection** - Use CDN with DDoS mitigation
+3. **Regular Updates** - Keep PHP and server software updated
+4. **Security Audits** - Regular penetration testing
+5. **Backup Strategy** - Automated backups with off-site storage
+
+## Reporting Security Issues
+
+If you discover a security vulnerability, please email security@yourdomain.com with details.
+</file>
+
+<file path="blog/why-simple-tools-are-better.md">
+---
+title: Why Simple Tools Are Better
+date: 2026-03-01
+---
+
+# Embracing Simplicity
+
+After years of wrestling with complex build tools and frameworks, I've come to appreciate **simple, boring technology**.
+
+## The Problem with Complexity
+
+Modern web development often feels like this:
+
+* Install 500 dependencies
+* Wait 10 minutes for `npm install`
+* Fight with webpack configs
+* Deal with breaking changes every month
+
+## A Better Way
+
+What if we just used PHP? 
+
+```
+<?php
+echo "Hello, world!";
+?>
+```
+
+No build step. No transpilation. Just *code that runs*.
+
+## Benefits
+
+1. **Deploy anywhere** - Cheap shared hosting works fine
+2. **No build time** - Edit and refresh
+3. **Easy debugging** - No source maps needed
+4. **Stable** - PHP hasn't changed much in 10 years
+
+## Conclusion
+
+Sometimes the old ways are the best ways. Not everything needs to be a single-page app with a complex build pipeline.
+
+Keep it simple. Ship faster. Sleep better.
+</file>
+
+<file path="templates/archive.php">
+<?php
+    $pageTitle = 'Journal Archive — Alex.dev';
+?>
+
+<section class="section-pad container mt-20">
+    <div class="index-header mb-24">
+        <h2 class="index-title font-serif font-light">Archive</h2>
+        <span class="index-meta font-mono text-muted uppercase">Vol. <?= htmlspecialchars($currentMonth) ?> / <?= htmlspecialchars($currentYear) ?></span>
+    </div>
+
+    <div class="border-t">
+        <?php if (!empty($posts)): ?>
+            <?php foreach ($posts as $post): ?>
+                <?php
+                    $postTime = strtotime($post['date'] ?? 'now');
+                    $month = strtoupper(date('M', $postTime));
+                    $day = date('d', $postTime);
+                    $year = date('Y', $postTime);
+                ?>
+                <a href="<?= BASE_PATH ?>/blog/<?= htmlspecialchars($post['slug']) ?>" class="entry-row">
+                    <div class="entry-date">
+                        <div class="date-block">
+                            <span class="date-month"><?= htmlspecialchars($month) ?></span>
+                            <div class="date-number"><?= htmlspecialchars($day) ?></div>
+                            <span class="date-year"><?= htmlspecialchars($year) ?></span>
+                        </div>
+                    </div>
+                    <div class="entry-content">
+                        <span class="kicker mb-4 text-xs block">Article</span>
+                        <h3 class="entry-title font-light">
+                            <?= htmlspecialchars($post['title']) ?>
+                        </h3>
+                        <p class="text-muted text-sm entry-excerpt">
+                            <?= htmlspecialchars($post['excerpt'] ?? '') ?>
+                        </p>
+                    </div>
+                    <div class="entry-action">
+                        <span class="entry-action-text">Read</span>
+                    </div>
+                </a>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <div class="py-24 text-center">
+                <p class="text-muted font-serif italic mb-6">No journal entries published during this period.</p>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <!-- Pagination Controls -->
+    <div class="mt-20 flex justify-between items-center pt-8 border-t">
+        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($prevMonth) ?>&y=<?= htmlspecialchars($prevYear) ?>" class="kicker pagination-link">
+            &larr; <?= date('F Y', mktime(0, 0, 0, $prevMonth, 1, $prevYear)) ?>
+        </a>
+
+        <?php if (!empty($showNext)): ?>
+        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($nextMonth) ?>&y=<?= htmlspecialchars($nextYear) ?>" class="kicker pagination-link">
+            <?= date('F Y', mktime(0, 0, 0, $nextMonth, 1, $nextYear)) ?> &rarr;
+        </a>
+        <?php endif; ?>
+    </div>
+
+    <div class="mt-20 text-center">
+        <a href="<?= BASE_PATH ?>/" class="back-link font-sans text-sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            Return Home
+        </a>
+    </div>
+</section>
+</file>
+
+<file path="templates/project.php">
+<?php
+    $pageTitle = htmlspecialchars($project['title'] ?? 'Project') . ' — Case Study';
+    $externalLink = $project['link'] ?? '#';
+?>
+
+<section class="project-case-study container pb-24 pt-40">
+    <!-- Project Header -->
+    <div class="mb-24">
+        <a href="<?= BASE_PATH ?>/#projects" class="back-link font-sans text-sm mb-12">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+            Back to Laboratory
+        </a>
+
+        <div class="grid-2 align-end">
+            <div>
+                <span class="kicker text-muted mb-6 block"><?= htmlspecialchars($project['type'] ?? 'PROJECT') ?></span>
+                <h1 class="display-serif mb-6"><?= htmlspecialchars($project['title'] ?? '') ?></h1>
+                <p class="text-muted font-light text-balance mb-6 text-step-1">
+                    <?= htmlspecialchars($project['description'] ?? '') ?>
+                </p>
+
+                <?php if (!empty($project['tags']) && is_array($project['tags'])): ?>
+                    <div class="project-tags mb-8 mt-0">
+                        <?php foreach ($project['tags'] as $tag): ?>
+                            <span class="project-tag text-muted"><?= htmlspecialchars($tag) ?></span>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <a href="<?= htmlspecialchars($externalLink) ?>" target="_blank" rel="noopener noreferrer" class="kicker border-b pb-2 inline-block project-link link-hover-fade">
+                View Live Project ↗
+            </a>
+        </div>
+    </div>
+
+    <hr class="mb-16">
+
+    <!-- Markdown Content Area -->
+    <div class="post-content project-content project-content-constrained">
+        <?= $blogContent ?>
+    </div>
+
+    <!-- Footer CTA -->
+    <div class="mt-24 text-center pb-12 border-t pt-24">
+        <h3 class="font-serif font-light mb-6 text-step-3">Interested in more?</h3>
+        <a href="<?= BASE_PATH ?>/#projects" class="kicker border-b pb-2 inline-block link-hover-fade">
+            Explore Other Projects
+        </a>
+    </div>
+</section>
+</file>
+
+<file path=".gitignore">
+# Environment configuration
+.env
+
+# System files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+error_log
+
+# Cache
+/tmp/
+cache/
+
+# Optimized assets (generated by optimize.php)
+assets/dist/
+
+# Composer (if you add it later)
+/vendor/
+composer.phar
+
+# Backup files
+*.bak
+*.backup
+*~
+</file>
+
+<file path=".htaccess">
+RewriteEngine On
+
+# No explicit RewriteBase — Apache defaults to the directory containing
+# this .htaccess file, which is correct for both root and subdirectory installs.
+
+# Security: Block access to sensitive files and directories
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Block direct access to markdown files
+<FilesMatch "\.md$">
+    Require all denied
+</FilesMatch>
+
+# Block direct access to JSON data files
+<FilesMatch "^(api-data|blog)/.*\.json$">
+    Require all denied
+</FilesMatch>
+
+# Block access to .git directory
+RedirectMatch 404 /\.git
+
+# Block access to composer files
+<FilesMatch "(composer\.json|composer\.lock)$">
+    Require all denied
+</FilesMatch>
+
+# Disable directory browsing
+Options -Indexes
+
+# Allow access to actual files (like css, images, js)
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# Route everything else to index.php
+RewriteRule ^ index.php [QSA,L]
+</file>
+
+<file path="assets/style.css">
+@layer reset, theme, base, layout, typography, components, utilities, syntax;
+
+@layer theme {
+  @property --font-serif {
+    syntax: "*";
+    inherits: true;
+    initial-value: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  }
+
+  @property --font-sans {
+    syntax: "*";
+    inherits: true;
+    initial-value: "Inter", sans-serif;
+  }
+
+  @property --font-mono {
+    syntax: "*";
+    inherits: true;
+    initial-value: "JetBrains Mono", monospace;
+  }
+
+  @property --color-bg {
+    syntax: "*";
+    inherits: true;
+    initial-value: #FDFCFB;
+  }
+
+  @property --color-text {
+    syntax: "*";
+    inherits: true;
+    initial-value: #1A1A1A;
+  }
+
+  @property --color-muted {
+    syntax: "*";
+    inherits: true;
+    initial-value: #706F6C;
+  }
+
+  @property --color-border {
+    syntax: "*";
+    inherits: true;
+    initial-value: #E8E6E1;
+  }
+
+  :root {
+    /* Fluid Typography Scale */
+    --step--2: clamp(0.69rem, 0.67rem + 0.12vw, 0.80rem);
+    --step--1: clamp(0.83rem, 0.79rem + 0.22vw, 1.00rem);
+    --step-0: clamp(1.00rem, 0.93rem + 0.35vw, 1.25rem);
+    --step-1: clamp(1.20rem, 1.09rem + 0.55vw, 1.56rem);
+    --step-2: clamp(1.44rem, 1.28rem + 0.82vw, 1.95rem);
+    --step-3: clamp(1.73rem, 1.50rem + 1.15vw, 2.44rem);
+    --step-4: clamp(2.07rem, 1.76rem + 1.57vw, 3.05rem);
+    --step-5: clamp(2.49rem, 2.06rem + 2.13vw, 3.82rem);
+  }
+
+  .dark-theme {
+    --color-bg: #111;
+    --color-text: #FDFCFB;
+    --color-border: #333;
+    --color-muted: rgba(253, 252, 251, 0.6);
+  }
+}
+
+@layer reset {
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  body,
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  figure,
+  blockquote,
+  dl,
+  dd {
+    margin: 0;
+  }
+
+  ul[role='list'],
+  ol[role='list'] {
+    list-style: none;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  html:focus-within {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    text-rendering: optimizeSpeed;
+    line-height: 1.5;
+  }
+
+  a:not([class]) {
+    text-decoration-skip-ink: auto;
+  }
+
+  img,
+  picture {
+    max-inline-size: 100%;
+    display: block;
+  }
+
+  input,
+  button,
+  textarea,
+  select {
+    font: inherit;
+  }
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background-color: #1A1A1A;
+    color: #FDFCFB;
+  }
+
+  a {
+    text-decoration: none;
+    color: inherit;
+  }
+
+  hr {
+    border: none;
+    height: 1px;
+    background-color: var(--color-border);
+    inline-size: 100%;
+  }
+}
+
+@layer typography {
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+  }
+
+  .display-serif {
+    font-family: var(--font-serif);
+    font-size: var(--step-5);
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-style: inherit;
+  }
+
+  .kicker {
+    font-family: var(--font-sans);
+    font-size: var(--step--2);
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--color-muted);
+    font-weight: 600;
+    margin-block-end: var(--step-3);
+
+    &.hero-kicker {
+      margin-inline-start: 3rem;
+      margin-block-end: initial;
+    }
+  }
+
+  .text-muted {
+    color: var(--color-muted);
+  }
+
+  .text-sm {
+    font-size: var(--step--1);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .font-sans {
+    font-family: var(--font-sans);
+    font-style: normal;
+    font-weight: 400;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  .italic {
+    font-style: italic;
+  }
+
+  .font-medium {
+    font-weight: 500;
+  }
+
+  .font-light {
+    font-weight: 300;
+  }
+
+  .tracking-tighter {
+    letter-spacing: -0.05em;
+  }
+}
+
+@layer layout {
+  .container {
+    inline-size: 100%;
+    max-inline-size: 80rem;
+    /* max-w-screen-xl */
+    margin-inline: auto;
+    padding-inline: 1.5rem;
+    /* px-6 */
+  }
+
+  @media (min-width: 768px) {
+    .container {
+      padding-inline: 3rem;
+      /* md:px-12 */
+    }
+  }
+
+  .section-pad {
+    padding-block: clamp(6rem, 12vw, 12rem);
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3rem;
+  }
+
+  @media (min-width: 768px) {
+    .grid-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .grid-12 {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  @media (min-width: 768px) {
+    .grid-12 {
+      grid-template-columns: repeat(12, 1fr);
+    }
+  }
+}
+
+@layer components {
+
+  /* Header Navbar */
+  .site-header {
+    position: fixed;
+    inset-inline: 0;
+    inline-size: 100%;
+    z-index: 50;
+    mix-blend-mode: difference;
+    padding-block: 2rem;
+    pointer-events: none;
+  }
+
+  .site-nav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: auto;
+    color: white;
+  }
+
+  .site-nav a {
+    transition: opacity 0.3s;
+  }
+
+  .site-nav a:hover {
+    opacity: 0.7;
+  }
+
+  .nav-logo {
+    font-family: var(--font-serif);
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+  }
+
+  .nav-links {
+    display: flex;
+    gap: 2.5rem;
+    align-items: center;
+  }
+
+  .nav-links a {
+    margin: 0;
+    color: white;
+  }
+
+  /* Hero Section */
+  .hero {
+    min-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block-start: 8rem;
+  }
+
+  .hero-content {
+    max-inline-size: 56rem;
+    /* max-w-4xl */
+  }
+
+  /* Date Block */
+  .date-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    inline-size: 3.5rem;
+  }
+
+  .date-month {
+    font-family: var(--font-sans);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-block-end: 0.25rem;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+
+  .date-number {
+    background: #1A1A1A;
+    color: white;
+    inline-size: 3rem;
+    height: 3rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: 1.25rem;
+    font-family: var(--font-sans);
+  }
+
+  .date-year {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    color: var(--color-muted);
+    margin-block-start: 0.4rem;
+    letter-spacing: 0.1em;
+  }
+
+  /* Index Header */
+  .index-header {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 768px) {
+    .index-header {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+  }
+
+  .index-title {
+    font-size: var(--step-4);
+    margin: 0;
+  }
+
+  .index-meta {
+    font-size: 0.625rem;
+    letter-spacing: 0.3em;
+  }
+
+  /* Entry Row */
+  .entry-row {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--color-border);
+    padding-block: 3rem;
+    padding-inline: 1rem;
+    margin-inline: -1rem;
+    transition: background-color 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+    gap: 2rem;
+    color: inherit;
+  }
+
+  @media (min-width: 768px) {
+    .entry-row {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 1rem;
+      align-items: start;
+    }
+  }
+
+  .entry-date {
+    display: flex;
+    justify-content: flex-start;
+    margin-block-end: 2rem;
+  }
+
+  @media (min-width: 768px) {
+    .entry-date {
+      grid-column: span 2;
+      justify-content: center;
+      margin-block-end: 0;
+    }
+  }
+
+  .entry-content {
+    flex-grow: 1;
+  }
+
+  @media (min-width: 768px) {
+    .entry-content {
+      grid-column: span 8;
+    }
+  }
+
+  .entry-title {
+    font-size: var(--step-3);
+    line-height: 1.1;
+    margin-block-end: 1.5rem;
+    transition: transform 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .entry-row:hover .entry-title {
+    transform: translateX(0.5rem);
+  }
+
+  .entry-excerpt {
+    max-inline-size: 36rem;
+  }
+
+  .entry-action {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    opacity: 0;
+    transition: opacity 0.5s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  @media (min-width: 768px) {
+    .entry-action {
+      grid-column: span 2;
+    }
+  }
+
+  .entry-row:hover .entry-action {
+    opacity: 1;
+  }
+
+  .entry-action-text {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 1.875rem;
+    /* 3xl */
+  }
+
+  /* Elegant Link */
+  .elegant-link {
+    position: relative;
+    text-decoration: none;
+  }
+
+  .elegant-link::after {
+    content: '';
+    position: absolute;
+    inline-size: 100%;
+    height: 1px;
+    bottom: -2px;
+    left: 0;
+    background-color: currentColor;
+    transform: scaleX(0);
+    transform-origin: bottom right;
+    transition: transform 0.4s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .elegant-link:hover::after {
+    transform: scaleX(1);
+    transform-origin: bottom left;
+  }
+
+  /* Projects Section (Dark Mode) */
+  .projects {
+    background-color: #111;
+    color: #FDFCFB;
+  }
+
+  .projects-header {
+    margin-block-end: 8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+
+  @media (min-width: 1024px) {
+    .projects-header {
+      flex-direction: row;
+      align-items: flex-end;
+      justify-content: space-between;
+    }
+  }
+
+  .project-link {
+    align-self: start;
+    justify-self: end;
+  }
+
+  .projects-title {
+    font-size: 3.75rem;
+    /* 6xl */
+  }
+
+  @media (min-width: 768px) {
+    .projects-title {
+      font-size: 4.5rem;
+    }
+  }
+
+  .projects-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1px;
+    background-color: #222;
+    padding: 1px;
+  }
+
+  @media (min-width: 768px) {
+    .projects-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  .project-card {
+    background-color: #111;
+    padding: 3rem;
+    transition: background-color 0.3s;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .project-card:hover {
+    background-color: #161616;
+  }
+
+  .project-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-block-end: 4rem;
+  }
+
+  .project-card-arrow {
+    font-size: 1.5rem;
+    opacity: 0.3;
+    transition: opacity 0.3s;
+  }
+
+  .project-card:hover .project-card-arrow {
+    opacity: 1;
+  }
+
+  .project-card-title {
+    font-size: 2.25rem;
+    /* 4xl */
+    margin-block-end: 1.5rem;
+  }
+
+  .project-card-desc {
+    max-inline-size: 20rem;
+    margin-block-end: 2.5rem;
+  }
+
+  .project-tags {
+    display: flex;
+    gap: 1rem;
+    margin-block-start: auto;
+  }
+
+  .project-tag {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    /* 10px */
+    border: 1px solid rgba(112, 111, 108, 0.3);
+    padding: 0.25rem 0.5rem;
+  }
+
+  /* Footer */
+  .site-footer {
+    background-color: var(--color-bg);
+    border-top: 1px solid var(--color-border);
+    padding-block: 8rem;
+  }
+
+  .footer-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .footer-nav a {
+    font-size: 1.875rem;
+    font-family: var(--font-serif);
+    display: inline-block;
+    transition: transform 0.3s;
+  }
+
+  .footer-nav a:hover {
+    transform: translateX(0.5rem);
+  }
+
+  .network-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+  }
+
+  .copyright {
+    margin-block-start: 3rem;
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    color: var(--color-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  /* Post Content (Blog) */
+  .post-article {
+    max-inline-size: 48rem;
+    margin-inline: auto;
+    padding-block: 10rem 6rem;
+  }
+
+  .post-header {
+    margin-block-end: 4rem;
+    text-align: center;
+  }
+
+  .post-title {
+    font-size: var(--step-4);
+    line-height: 1.1;
+    margin-block-end: 1.5rem;
+  }
+
+  .post-content {
+    font-size: var(--step-0);
+    line-height: 1.8;
+  }
+
+  .post-content p {
+    margin-block-end: 1.5em;
+  }
+
+  .post-content h2 {
+    font-size: var(--step-2);
+    margin-block-start: 2em;
+    margin-block-end: 1em;
+  }
+
+  .post-content h3 {
+    font-size: var(--step-1);
+    margin-block-start: 1.5em;
+    margin-block-end: 0.75em;
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-style: normal;
+  }
+
+  .post-content a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    text-decoration-color: var(--color-muted);
+  }
+
+  .post-content a:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .post-content ul,
+  .post-content ol {
+    margin-block-end: 1.5em;
+    padding-inline-start: 1.5em;
+  }
+
+  .post-content li {
+    margin-block-end: 0.5em;
+    list-style-type: disc;
+  }
+
+  .post-content blockquote {
+    margin-inline: 0;
+    padding-inline-start: 1.5em;
+    border-inline-start: 2px solid var(--color-border);
+    font-style: italic;
+    color: var(--color-muted);
+    margin-block-end: 1.5em;
+  }
+
+  .post-content img {
+    margin-block: 2em;
+    border-radius: 4px;
+    max-inline-size: 100%;
+  }
+
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--step--1);
+    color: var(--color-muted);
+    text-decoration: none;
+    margin-block-end: 3rem;
+    transition: color 0.3s;
+  }
+
+  .back-link:hover {
+    color: var(--color-text);
+  }
+}
+
+@layer syntax {
+  /* styled code blocks — with or without a language class */
+  .post-content pre {
+    margin-block: 2rem;
+    border-radius: 8px;
+    font-size: 0.85em;
+    background-color: #1A1A1A;
+    padding: 1.5rem;
+    overflow-x: auto;
+  }
+
+  .post-content pre code,
+  code[class*="language-"],
+  pre[class*="language-"] code {
+    font-family: var(--font-mono);
+    background: transparent;
+    color: #e5e5e5;
+    text-shadow: none;
+    word-spacing: normal;
+    word-break: normal;
+    tab-size: 4;
+    hyphens: none;
+  }
+
+  /* inline code */
+  .post-content :not(pre)>code,
+  .post-content p code,
+  .post-content li code {
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    background-color: #f0eee9;
+    color: #1A1A1A;
+    padding: 0.2em 0.4em;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+}
+
+@layer utilities {
+  .block {
+    display: block;
+  }
+
+  .mb-24 {
+    margin-block-end: 6rem;
+  }
+
+  .mb-10 {
+    margin-block-end: 2.5rem;
+  }
+
+  .mb-6 {
+    margin-block-end: 1.5rem;
+  }
+
+  .mb-4 {
+    margin-block-end: 1rem;
+  }
+
+  .mt-20 {
+    margin-block-start: 5rem;
+  }
+
+  .mt-12 {
+    margin-block-start: 3rem;
+  }
+
+  .px-6 {
+    padding-inline: 1.5rem;
+  }
+
+  .py-12 {
+    padding-block: 3rem;
+  }
+
+  .flex {
+    display: flex;
+  }
+
+  .flex-col {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .justify-between {
+    justify-content: space-between;
+  }
+
+  .justify-center {
+    justify-content: center;
+  }
+
+  .items-center {
+    align-items: center;
+  }
+
+  .items-baseline {
+    align-items: baseline;
+  }
+
+  .uppercase {
+    text-transform: uppercase;
+  }
+
+  .text-center {
+    text-align: center;
+  }
+
+  .border-b {
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .pb-2 {
+    padding-block-end: 0.5rem;
+  }
+  .hr-constrained {
+    padding-inline: 0;
+    max-inline-size: calc(100% - 3rem);
+  }
+
+  .border-t {
+    border-top: 1px solid var(--color-border);
+  }
+
+  .text-xs {
+    font-size: 0.625rem;
+  }
+
+  .link-hover-fade {
+    border-bottom-color: var(--color-text);
+    transition: opacity 0.3s;
+    opacity: 1;
+  }
+
+  .link-hover-fade:hover {
+    opacity: 0.5;
+  }
+
+  .m-0 {
+    margin: 0;
+  }
+
+  .mt-0 {
+    margin-block-start: 0;
+  }
+
+  .col-span-full {
+    grid-column: 1 / -1;
+  }
+
+  .pt-8 {
+    padding-block-start: 2rem;
+  }
+
+  .pt-24 {
+    padding-block-start: 6rem;
+  }
+
+  .pt-40 {
+    padding-block-start: 10rem;
+  }
+
+  .pb-24 {
+    padding-block-end: 6rem;
+  }
+
+  .mb-16 {
+    margin-block-end: 4rem;
+  }
+
+  .pagination-link {
+    transition: opacity 0.3s;
+    color: var(--color-text);
+    opacity: 1;
+  }
+
+  .pagination-link:hover {
+    opacity: 0.5;
+  }
+
+  .text-step-1 {
+    font-size: var(--step-1);
+  }
+
+  .text-step-3 {
+    font-size: var(--step-3);
+  }
+
+  .project-content-constrained {
+    max-inline-size: 56rem;
+    margin-inline: auto;
+  }
+}
+
+/* View Transitions Config */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.4s;
+}
+</file>
+
+<file path="blog/getting-started.md">
+---
+title: Getting Started with This Site
+date: 2026-03-04
+excerpt: This is a simple static site generator that uses PHP to generate HTML files from markdown files.
+---
+
+# Welcome!
+
+This is your first blog post. You can write in **markdown** and it will be automatically converted to HTML.
+
+## Features
+
+This simple PHP static site generator supports:
+
+* Markdown parsing
+* Frontmatter for metadata (title, date, etc.)
+* Clean URLs
+* JSON API endpoints
+
+## Code Examples
+
+You can include `inline code` or code blocks:
+
+```js
+function hello() {
+    return "Hello, world!";
+}
+```
+
+## Links
+
+You can add [links to other pages](/blog/why-simple-tools-are-better) easily.
+You can add [links to other projects](/project/tabboard) easily.
+
+---
+
+Edit this file or create new `.md` files in the `/blog` directory to add more posts!
+</file>
+
+<file path="lib/SimpleMarkdown.php">
+<?php
+
+// Simple Parsedown class (inline to avoid dependencies)
+class SimpleMarkdown {
+    private $maxLength = 100000; // 100KB limit
+
+    public function text($text) {
+        // Input size limit to prevent DoS
+        if (strlen($text) > $this->maxLength) {
+            throw new Exception('Markdown content exceeds maximum allowed size');
+        }
+
+        return $this->processMarkdown($text);
+    }
+
+    private function processMarkdown($text) {
+        // Escape ALL text first to prevent XSS.
+        // Markdown syntax characters (*, #, [, ], (, ), `, .) are unaffected
+        // by htmlspecialchars, so patterns still match after escaping.
+        $text = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
+
+        // Headers (content already escaped)
+        $text = preg_replace('/^### (.+)$/m', '<h3>$1</h3>', $text);
+        $text = preg_replace('/^## (.+)$/m', '<h2>$1</h2>', $text);
+        $text = preg_replace('/^# (.+)$/m', '<h1>$1</h1>', $text);
+
+        // code blocks (content already escaped)
+        // capture optional language identifier after opening backticks
+        $text = preg_replace_callback('/```(\w*)\n(.+?)```/s', function($m) {
+            $lang = trim($m[1]);
+            $code = $m[2];
+            $cls = $lang ? ' class="language-' . htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') . '"' : '';
+            return '<pre><code' . $cls . '>' . $code . '</code></pre>';
+        }, $text);
+        $text = preg_replace('/`(.+?)`/', '<code>$1</code>', $text);
+
+        // Links with XSS protection
+        $text = preg_replace_callback('/\[(.+?)\]\((.+?)\)/', function($m) {
+            // Decode pre-escaped URL for protocol validation, sanitizeUrl re-escapes
+            $rawUrl = html_entity_decode($m[2], ENT_QUOTES, 'UTF-8');
+            $url = $this->sanitizeUrl($rawUrl);
+            return '<a href="' . $url . '" rel="noopener noreferrer">' . $m[1] . '</a>';
+        }, $text);
+
+        // Bold and italic (content already escaped)
+        $text = preg_replace('/\*\*(.+?)\*\*/U', '<strong>$1</strong>', $text);
+        $text = preg_replace('/\*(.+?)\*/U', '<em>$1</em>', $text);
+
+        // Horizontal rules
+        $text = preg_replace('/^---+$/m', '<hr>', $text);
+
+        // Unordered lists (temporary markers to distinguish from ordered)
+        $text = preg_replace('/^\* (.+)$/m', '<uli>$1</uli>', $text);
+        $text = preg_replace('/(<uli>.*<\/uli>)/sU', '<ul>$1</ul>', $text);
+        $text = str_replace(['<uli>', '</uli>'], ['<li>', '</li>'], $text);
+
+        // Ordered lists
+        $text = preg_replace('/^\d+\. (.+)$/m', '<oli>$1</oli>', $text);
+        $text = preg_replace('/(<oli>.*<\/oli>)/sU', '<ol>$1</ol>', $text);
+        $text = str_replace(['<oli>', '</oli>'], ['<li>', '</li>'], $text);
+
+        // Paragraphs
+        $text = preg_replace('/\n\n/', '</p><p>', $text);
+        $text = '<p>' . $text . '</p>';
+
+        // Clean up empty paragraphs and misplaced tags
+        $text = preg_replace('/<p>\s*<\/p>/', '', $text);
+        $text = preg_replace('/<p>(<h[1-6]>)/', '$1', $text);
+        $text = preg_replace('/(<\/h[1-6]>)<\/p>/', '$1', $text);
+        $text = preg_replace('/<p>(<ul>)/', '$1', $text);
+        $text = preg_replace('/(<\/ul>)<\/p>/', '$1', $text);
+        $text = preg_replace('/<p>(<ol>)/', '$1', $text);
+        $text = preg_replace('/(<\/ol>)<\/p>/', '$1', $text);
+        $text = preg_replace('/<p>(<pre>)/', '$1', $text);
+        $text = preg_replace('/(<\/pre>)<\/p>/', '$1', $text);
+        $text = preg_replace('/<p>(<hr>)/', '$1', $text);
+        $text = preg_replace('/(<hr>)<\/p>/', '$1', $text);
+
+        return $text;
+    }
+
+    private function sanitizeUrl($url) {
+        $url = trim($url);
+
+        // Block dangerous protocols
+        $dangerousProtocols = ['javascript:', 'data:', 'vbscript:', 'file:', 'about:'];
+        foreach ($dangerousProtocols as $protocol) {
+            if (stripos($url, $protocol) === 0) {
+                return '#';
+            }
+        }
+
+        // Only allow http, https, mailto, and relative URLs
+        if (!preg_match('/^(https?:\/\/|mailto:|\/|#)/', $url)) {
+            return '#';
+        }
+
+        return htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+    }
+}
+</file>
+
+<file path="templates/404.php">
+<?php
+    $pageTitle = '404 - Page Not Found';
+    $bodyClass = 'error-page';
+?>
+
+    <h1>404</h1>
+    <h2>Page Not Found</h2>
+    <p>The page you're looking for doesn't exist.</p>
+    <a href="<?= base_url() ?>">Go back home</a>
+</file>
+
+<file path="example-api-usage.html">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Example - Consuming JSON Endpoints</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem 1rem;
+        }
+        h1 { margin-bottom: 2rem; }
+        .example {
+            background: #f4f4f4;
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin-bottom: 2rem;
+        }
+        .example h2 {
+            margin-bottom: 1rem;
+            color: #0066cc;
+        }
+        #tips-list, #recipes-list {
+            background: white;
+            padding: 1rem;
+            border-radius: 4px;
+            margin-top: 1rem;
+        }
+        .tip-item, .recipe-item {
+            padding: 0.75rem;
+            border-bottom: 1px solid #eee;
+        }
+        .tip-item:last-child, .recipe-item:last-child {
+            border-bottom: none;
+        }
+        .loading {
+            color: #666;
+            font-style: italic;
+        }
+        code {
+            background: #fff;
+            padding: 0.2rem 0.4rem;
+            border-radius: 3px;
+            font-family: 'Monaco', monospace;
+            font-size: 0.9em;
+        }
+        pre {
+            background: #fff;
+            padding: 1rem;
+            border-radius: 4px;
+            overflow-x: auto;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <h1>API Consumption Example</h1>
+    
+    <div class="example">
+        <h2>JavaScript Tips API</h2>
+        <p>Fetching from: <code>/api/daily-js-data</code></p>
+        <div id="tips-list" class="loading">Loading...</div>
+    </div>
+
+    <div class="example">
+        <h2>Recipes API</h2>
+        <p>Fetching from: <code>/api/recipes</code></p>
+        <div id="recipes-list" class="loading">Loading...</div>
+    </div>
+
+    <div class="example">
+        <h2>How It Works</h2>
+        <pre><code>// Simple fetch example
+fetch('/api/daily-js-data')
+    .then(res => res.json())
+    .then(data => {
+        console.log(data);
+        // Use the data...
+    });</code></pre>
+    </div>
+
+    <script>
+        // NOTE: If the site is installed in a subdirectory (e.g. /site/),
+        // update the fetch URLs below to include the base path (e.g. '/site/api/daily-js-data').
+
+        // Escape HTML to prevent XSS when inserting JSON data into the DOM
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = String(text);
+            return div.innerHTML;
+        }
+
+        // Fetch JavaScript tips
+        fetch('/api/daily-js-data')
+            .then(response => response.json())
+            .then(data => {
+                const container = document.getElementById('tips-list');
+                
+                if (data.data && data.data.length > 0) {
+                    container.innerHTML = data.data.map(tip => `
+                        <div class="tip-item">
+                            <strong>${escapeHtml(tip.title)}</strong><br>
+                            <small>${escapeHtml(tip.content)}</small><br>
+                            <small style="color: #666;">${escapeHtml(tip.date)}</small>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = '<p>No tips available</p>';
+                }
+            })
+            .catch(error => {
+                document.getElementById('tips-list').innerHTML = 
+                    `<p style="color: red;">Error: ${escapeHtml(error.message)}</p>`;
+            });
+
+        // Fetch recipes
+        fetch('/api/recipes')
+            .then(response => response.json())
+            .then(data => {
+                const container = document.getElementById('recipes-list');
+                
+                if (data.recipes && data.recipes.length > 0) {
+                    container.innerHTML = data.recipes.map(recipe => `
+                        <div class="recipe-item">
+                            <strong>${escapeHtml(recipe.name)}</strong> (${escapeHtml(recipe.servings)} servings)<br>
+                            <small>Ingredients: ${escapeHtml(recipe.ingredients.join(', '))}</small><br>
+                            <small style="color: #0a0;">🌱 Vegan</small>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = '<p>No recipes available</p>';
+                }
+            })
+            .catch(error => {
+                document.getElementById('recipes-list').innerHTML = 
+                    `<p style="color: red;">Error: ${escapeHtml(error.message)}</p>`;
+            });
+    </script>
+</body>
+</html>
+</file>
+
 <file path="README.md">
 # Simple PHP Static Site Generator
 
@@ -948,8 +3467,24 @@ A no-build, dependency-free PHP static site generator with markdown support and 
 -   ✅ **JSON REST API** endpoints
 -   ✅ **Clean URLs** via `.htaccess` or built-in Router
 -   ✅ **Layout & Template system** for easy customization
--   ✅ **Security Hardened** (XSS protection, Security Headers)
+-   ✅ **Production-Ready Security** (XSS protection, CSP, Rate limiting, CORS control)
+-   ✅ **RSS 2.0 feed** with auto-discovery
 -   ✅ **No dependencies** - minimal implementation
+
+## Security Features
+
+This application includes comprehensive security hardening:
+
+- **XSS Protection** - Sanitized markdown parsing with dangerous protocol blocking
+- **Path Traversal Prevention** - Strict file access validation
+- **Content Security Policy** - Prevents injection attacks
+- **Rate Limiting** - Built-in request throttling (60 req/min default)
+- **CORS Control** - Configurable origin whitelist (no wildcard)
+- **Security Headers** - HSTS, X-Frame-Options, X-Content-Type-Options, etc.
+- **Input Validation** - File size limits and content validation
+- **File Access Protection** - .htaccess rules block direct access to data files
+
+See [SECURITY.md](SECURITY.md) for complete security documentation.
 
 ## Directory Structure
 
@@ -959,6 +3494,7 @@ A no-build, dependency-free PHP static site generator with markdown support and 
 ├── .htaccess             # Apache routing rules
 ├── lib/                  # Core library code
 │   ├── Router.php        # Routing & Templating logic
+│   ├── RssFeed.php       # RSS 2.0 feed generator
 │   └── SimpleMarkdown.php # Markdown parser
 ├── assets/               # Static assets
 │   └── style.css         # Global styles
@@ -976,9 +3512,17 @@ A no-build, dependency-free PHP static site generator with markdown support and 
 
 ## Installation
 
-1.  **Clone/Upload** files to your web server root.
+1.  **Clone/Upload** files to your web server root **or any subdirectory**.
 2.  **Ensure mod_rewrite is enabled** (if using Apache).
 3.  **Permissions**: Ensure `blog`, `api-data`, and `templates` are readable.
+4.  **Configuration**: Copy `.env.example` to `.env` and configure for your environment.
+5.  **Security**: Review [SECURITY.md](SECURITY.md) before deploying to production.
+
+### Subdirectory Installation
+
+The app auto-detects its base path, so it works whether deployed at the domain root (`https://example.com/`) or in a subdirectory (`https://example.com/site/`). No extra configuration is needed — just upload the files and go.
+
+All internal links and asset URLs are built using the `base_url()` helper, which prepends the detected `BASE_PATH` automatically. If you add new templates, use `base_url('path/to/resource')` for all internal links and asset references.
 
 ## Usage
 
@@ -1012,23 +3556,1164 @@ Create `.json` files in `/api-data/`.
 
 ## Security
 
-This application is configured with basic security best practices:
--   **Headers:** generic security headers (`X-Frame-Options`, `X-Content-Type-Options`) are sent automatically.
--   **Sanitization:** Markdown input is sanitized to prevent XSS.
--   **Routing:** Strict path validation prevents directory traversal.
+This application implements production-grade security:
+
+-   **XSS Prevention:** Markdown parser sanitizes all content and blocks dangerous protocols
+-   **Path Traversal Protection:** Strict validation prevents directory traversal attacks
+-   **Rate Limiting:** Built-in throttling prevents abuse (configurable)
+-   **CORS Control:** Whitelist-based origin control (no wildcard access)
+-   **Security Headers:** CSP, HSTS, X-Frame-Options, X-Content-Type-Options, etc.
+-   **Input Validation:** File size limits (500KB markdown, 1MB JSON)
+-   **File Protection:** .htaccess blocks direct access to .md, .json, and hidden files
+-   **Error Handling:** Production mode hides sensitive error details
+
+For complete security documentation, see [SECURITY.md](SECURITY.md).
 
 ## Configuration
 
-Edit constants in `index.php` to configure paths and cache settings.
+### Environment Variables
+
+Copy `.env.example` to `.env` and configure:
+
+```bash
+# Environment: development or production
+ENVIRONMENT=production
+
+# Rate Limiting
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_REQUESTS=60
+RATE_LIMIT_WINDOW=60
+
+# CORS Configuration (comma-separated origins)
+ALLOWED_ORIGINS=https://yourdomain.com
+
+# Proxy Configuration (only if behind trusted proxy)
+TRUST_PROXY=false
+```
+
+### RSS Feed
+
+An RSS 2.0 feed is automatically available at `/rss.xml`. It lists recent blog posts and is generated on the fly from the markdown files in `/blog/`. Feed readers will auto-discover it via the `<link>` tag in `<head>`.
+
+Configure the feed via `.env`:
+
+```bash
+SITE_TITLE=My Site
+SITE_URL=https://example.com
+SITE_DESCRIPTION=A simple PHP-powered blog
+SITE_LANGUAGE=en-us
+RSS_MAX_ITEMS=20
+```
+
+### Legacy Configuration
+
+You can also edit constants in `index.php` directly:
 
 ```php
 define('CACHE_ENABLED', true);
 define('CACHE_TIME', 3600); // 1 hour
+define('RATE_LIMIT_ENABLED', true);
+define('ALLOWED_ORIGINS', []); // Empty = no CORS
 ```
+
+## Production Deployment
+
+Before going live:
+
+1. Set `ENVIRONMENT=production` in `.env`
+2. Enable HTTPS (required for HSTS)
+3. Configure rate limits for your traffic
+4. Set up error logging and monitoring
+5. Review CSP headers and adjust for your needs
+6. Test security headers at securityheaders.com
+7. Run a security scan (OWASP ZAP recommended)
+
+See [SECURITY.md](SECURITY.md) for complete production checklist.
 
 ## License
 
 Free to use however you want. No attribution required.
+</file>
+
+<file path="templates/blog.php">
+<?php
+    $pageTitle = $title;
+?>
+<div class="container post-article">
+    <a href="<?= base_url() ?>#writing" class="back-link">← Back to Journal</a>
+
+    <article>
+        <h1><?= htmlspecialchars($title) ?></h1>
+
+        <?php if ($date): ?>
+            <div class="post-date"><?= htmlspecialchars($date) ?></div>
+        <?php endif; ?>
+
+        <div class="post-content">
+            <?= $blogContent ?>
+        </div>
+    </article>
+</file>
+
+<file path=".env.example">
+# Environment Configuration
+# Copy this file to .env and configure for your environment
+
+# Environment: development or production
+ENVIRONMENT=development
+
+# Rate Limiting
+RATE_LIMIT_ENABLED=true
+RATE_LIMIT_REQUESTS=60
+RATE_LIMIT_WINDOW=60
+
+# CORS Configuration
+# Add allowed origins as comma-separated list
+# Example: ALLOWED_ORIGINS=https://example.com,https://app.example.com
+ALLOWED_ORIGINS=
+
+# Proxy Configuration
+# Only enable if behind a trusted reverse proxy (nginx, cloudflare, etc.)
+TRUST_PROXY=false
+
+# Cache Configuration
+CACHE_ENABLED=true
+CACHE_TIME=3600
+
+# Site Configuration
+SITE_TITLE=My Site
+SITE_URL=https://example.com
+SITE_DESCRIPTION=A simple PHP-powered blog
+SITE_LANGUAGE=en-us
+
+# RSS Feed Configuration
+# Maximum number of recent posts to include in the RSS feed
+RSS_MAX_ITEMS=20
+# base path (optional)
+# override auto-detected base path for subdirectory installs.
+# leave commented out for auto-detection (works in most setups).
+# BASE_PATH=/mysubdir
+
+# Asset Optimization
+# Set to true to serve minified CSS/JS and WebP images (run optimize.php first)
+ASSET_OPTIMIZATION=false
+</file>
+
+<file path="templates/_layout.php">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= htmlspecialchars($pageTitle ?? 'AlexRdz.me — Editorial Journal') ?></title>
+
+    <!-- View Transitions Meta -->
+    <meta name="view-transition" content="same-origin" />
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <!-- Prism CSS (Tomorrow Night theme) -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+
+    <link rel="stylesheet" href="<?= BASE_PATH ?>/assets/style.css">
+</head>
+<body class="<?= htmlspecialchars($bodyClass ?? '') ?>">
+    <!-- Fixed Header -->
+    <header class="site-header container">
+        <nav class="site-nav">
+            <a href="<?= BASE_PATH ?>/" class="nav-logo">AlexRdz.</a>
+            <div class="nav-links">
+                <a href="<?= BASE_PATH ?>/#writing" class="kicker">Journal</a>
+                <a href="<?= BASE_PATH ?>/#projects" class="kicker">Lab Work</a>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <?= $content ?>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="grid-2">
+                <div>
+                    <h4 class="kicker mb-8">Navigation</h4>
+                    <div class="footer-nav">
+                        <a href="<?= BASE_PATH ?>/#writing">Journal</a>
+                        <a href="<?= BASE_PATH ?>/#projects">Laboratory</a>
+                        <a href="<?= BASE_PATH ?>/">About</a>
+                    </div>
+                </div>
+                <div class="flex-col justify-between h-full">
+                    <div>
+                        <h4 class="kicker mb-8">Network</h4>
+                        <div class="network-grid">
+                            <!-- <a href="#" class="text-sm font-medium elegant-link">Twitter / X</a> -->
+                            <a href="#" class="text-sm font-medium elegant-link">GitHub</a>
+                            <a href="#" class="text-sm font-medium elegant-link">LinkedIn</a>
+                            <a href="#" class="text-sm font-medium elegant-link">Email</a>
+                        </div>
+                    </div>
+                    <p class="copyright mt-12">
+                        © <?= date('Y') ?> Alex.dev — All rights archived.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Prism JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup-templating.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-php.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
+</body>
+</html>
+</file>
+
+<file path="templates/home.php">
+<?php
+    $pageTitle = 'Alex.dev — Editorial Journal';
+?>
+<!-- Hero Section -->
+<section class="hero container">
+    <div class="hero-content">
+        <span class="kicker hero-kicker block">The Mediocre Dev</span>
+        <h1 class="display-serif mb-10">A seasoned Web dev starting over exploring ai-assisted and agentic engineering.</h1>
+        <div class="grid-2">
+            <p class="text-muted font-light text-balance">
+                I've been building websites for over 10 years. Now I'm exploring the world of ai-assisted and agentic engineering. I'm not an expert, but I'm learning, and I'm documenting my journey here.
+            </p>
+        </div>
+    </div>
+</section>
+
+<hr class="container hr-constrained">
+
+<!-- Archival Journal Listing -->
+<section id="writing" class="section-pad container">
+    <div class="index-header mb-24">
+        <h2 class="index-title font-serif font-light">The Journal Index</h2>
+        <span class="index-meta font-mono text-muted uppercase">Vol. <?= date('m') ?> / <?= date('Y') ?></span>
+    </div>
+
+    <div class="border-t">
+        <?php
+            $currentMonth = date('m');
+            $currentYear = date('Y');
+            $filteredPosts = array_filter($posts ?? [], function($post) use ($currentMonth, $currentYear) {
+                $time = strtotime($post['date'] ?? 'now');
+                return date('m', $time) === $currentMonth && date('Y', $time) === $currentYear;
+            });
+        ?>
+        <?php if (!empty($filteredPosts)): ?>
+            <?php foreach ($filteredPosts as $post): ?>
+                <?php
+                    $postTime = strtotime($post['date'] ?? 'now');
+                    $month = strtoupper(date('M', $postTime));
+                    $day = date('d', $postTime);
+                    $year = date('Y', $postTime);
+                ?>
+                <a href="<?= BASE_PATH ?>/blog/<?= htmlspecialchars($post['slug']) ?>" class="entry-row">
+                    <div class="entry-date">
+                        <div class="date-block">
+                            <span class="date-month"><?= htmlspecialchars($month) ?></span>
+                            <div class="date-number"><?= htmlspecialchars($day) ?></div>
+                            <span class="date-year"><?= htmlspecialchars($year) ?></span>
+                        </div>
+                    </div>
+                    <div class="entry-content">
+                        <span class="kicker mb-4 text-xs block">Article</span>
+                        <h3 class="entry-title font-light">
+                            <?= htmlspecialchars($post['title']) ?>
+                        </h3>
+                        <p class="text-muted text-sm entry-excerpt">
+                            <?= htmlspecialchars($post['excerpt'] ?? '') ?>
+                        </p>
+                    </div>
+                    <div class="entry-action">
+                        <span class="entry-action-text">Read</span>
+                    </div>
+                </a>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <p class="py-12 text-center text-muted"><?= empty($posts) ? 'No posts yet. Create a markdown file in the <code>/blog</code> directory to get started!' : 'No posts for this month.' ?></p>
+        <?php endif; ?>
+    </div>
+
+    <?php if (!empty($posts) && count($posts) > 0): ?>
+    <div class="mt-20 flex justify-center">
+        <a href="<?= BASE_PATH ?>/archive" class="kicker border-b pb-2 link-hover-fade">View Complete Archive (<?= count($posts) ?>)</a>
+    </div>
+    <?php endif; ?>
+</section>
+
+<!-- Projects: Dark Mode Catalog -->
+<section id="projects" class="projects section-pad">
+    <div class="container">
+        <div class="projects-header">
+            <div>
+                <span class="kicker text-muted mb-6 block">Selected Projects</span>
+                <h2 class="font-serif projects-title font-light m-0">Laboratory Work</h2>
+            </div>
+            <p class="text-muted text-sm font-serif">A collection of projects and experimental prototypes.</p>
+        </div>
+
+        <div class="projects-grid">
+            <?php if (!empty($projects)): ?>
+              <?php $idx=1; ?>
+                <?php foreach ($projects as $project): ?>
+                    <?php
+                        // If no slug, fallback to hash
+                        $slug = !empty($project['slug']) ? $project['slug'] : '';
+                        $cardTag = !empty($slug) ? 'a' : 'div';
+                        $hrefAttr = $cardTag === 'a' ? 'href="' . BASE_PATH . '/project/'.htmlspecialchars($slug).'"' : '';
+                    ?>
+                    <<?= $cardTag ?>
+                      <?= $hrefAttr ?> class="project-card">
+                        <div class="project-card-header">
+                            <span class="font-mono text-muted text-xs">0<?= htmlspecialchars($idx < 10 ? '0' . $idx : $idx) ?> / <?= htmlspecialchars($project['type'] ?? 'PROJECT') ?></span>
+                            <?php if ($cardTag === 'a'): ?>
+                                <span class="project-card-arrow">↗</span>
+                            <?php endif; ?>
+                        </div>
+                        <h3 class="font-serif project-card-title"><?= htmlspecialchars($project['title'] ?? '') ?></h3>
+                        <p class="text-muted text-sm project-card-desc"><?= htmlspecialchars($project['description'] ?? '') ?></p>
+                        <?php if (!empty($project['tags']) && is_array($project['tags'])): ?>
+                            <div class="project-tags">
+                                <?php foreach ($project['tags'] as $tag): ?>
+                                    <span class="project-tag text-white"><?= htmlspecialchars($tag) ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                    </<?= $cardTag ?>>
+                    <?php $idx++; ?>
+                <?php endforeach; ?>
+            <?php else: ?>
+                <div class="project-card col-span-full text-center">
+                    <p class="text-muted font-serif py-12">No projects found. Add tests to <code>api-data/projects.json</code></p>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+</section>
+</file>
+
+<file path="lib/Router.php">
+<?php
+
+// Router class
+class Router {
+    private $markdown;
+
+    public function __construct() {
+        $this->markdown = new SimpleMarkdown();
+    }
+
+    public function route() {
+        $path = $this->getPath();
+
+        // RSS feed
+        if ($path === '/rss.xml') {
+            return $this->handleRss();
+        }
+
+        // API routes
+        if (strpos($path, '/api/') === 0) {
+            return $this->handleAPI($path);
+        }
+
+        // Blog/markdown routes
+        if (strpos($path, '/blog/') === 0) {
+            return $this->handleBlog($path);
+        }
+
+        // Archive route
+        if ($path === '/archive') {
+            return $this->handleArchive();
+        }
+
+        // Project routes
+        if (strpos($path, '/project/') === 0) {
+            return $this->handleProject($path);
+        }
+
+        // Home page
+        if ($path === '/' || $path === '') {
+            return $this->handleHome();
+        }
+
+        // Generic pages (e.g. /about -> templates/about.php)
+        if ($this->handleGenericPage($path)) {
+            return;
+        }
+
+        // 404
+        return $this->handle404();
+    }
+
+    private function handleGenericPage($path) {
+        $slug = trim($path, '/');
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $slug); // Sanitize
+
+        if (empty($slug)) return false;
+
+        $templateFile = TEMPLATES_DIR . '/' . $slug . '.php';
+
+        // Prevent path traversal
+        $realPath = realpath($templateFile);
+        $realTemplateDir = realpath(TEMPLATES_DIR);
+
+        if (!$realPath || strpos($realPath, $realTemplateDir) !== 0) {
+            return false;
+        }
+
+        if (file_exists($templateFile)) {
+            $this->renderTemplate($slug);
+            return true;
+        }
+
+        return false;
+    }
+
+    private function getPath() {
+        $path = $_SERVER['REQUEST_URI'] ?? '/';
+        $path = parse_url($path, PHP_URL_PATH);
+
+        // strip the base path prefix so routes are matched relative to the app root.
+        // this allows the app to work in a subdirectory (e.g. /site/blog/post -> /blog/post).
+        $basePath = defined('BASE_PATH') ? BASE_PATH : '';
+        if ($basePath !== '' && strpos($path, $basePath) === 0) {
+            $path = substr($path, strlen($basePath));
+        }
+
+        $path = rtrim($path, '/');
+        return $path ?: '/';
+    }
+
+    private function handleAPI($path) {
+        // Rate limiting check
+        if ($this->checkRateLimit('api')) {
+            return;
+        }
+
+        // Extract API endpoint: /api/daily-js-data -> daily-js-data
+        $endpoint = substr($path, 5); // Remove '/api/'
+
+        // Sanitize endpoint name
+        $endpoint = preg_replace('/[^a-zA-Z0-9_-]/', '', $endpoint);
+
+        // Validate endpoint is not empty after sanitization
+        if (empty($endpoint)) {
+            http_response_code(400);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Invalid endpoint']);
+            return;
+        }
+
+        // Look for JSON file
+        $jsonFile = API_DATA_DIR . '/' . $endpoint . '.json';
+
+        // Prevent path traversal
+        $realPath = realpath($jsonFile);
+        $realApiDir = realpath(API_DATA_DIR);
+
+        if (!$realPath || strpos($realPath, $realApiDir) !== 0) {
+            http_response_code(404);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Endpoint not found']);
+            return;
+        }
+
+        if (!file_exists($jsonFile)) {
+            http_response_code(404);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Endpoint not found']);
+            return;
+        }
+
+        // File size limit (1MB)
+        if (filesize($jsonFile) > 1048576) {
+            http_response_code(500);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Data file too large']);
+            return;
+        }
+
+        // Read and serve JSON
+        $jsonData = file_get_contents($jsonFile);
+
+        // Validate JSON
+        json_decode($jsonData);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            http_response_code(500);
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'Invalid JSON data']);
+            return;
+        }
+
+        // Set headers
+        header('Content-Type: application/json');
+        header('X-Content-Type-Options: nosniff');
+
+        // CORS - Restrict to same origin by default (configure as needed)
+        $allowedOrigins = defined('ALLOWED_ORIGINS') ? ALLOWED_ORIGINS : [];
+        if (!empty($allowedOrigins) && isset($_SERVER['HTTP_ORIGIN'])) {
+            if (in_array($_SERVER['HTTP_ORIGIN'], $allowedOrigins)) {
+                header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_ORIGIN']);
+            }
+        }
+
+        if (CACHE_ENABLED) {
+            $lastModified = filemtime($jsonFile);
+            $etag = md5_file($jsonFile);
+
+            header('Cache-Control: public, max-age=' . CACHE_TIME);
+            header('Last-Modified: ' . gmdate('D, d M Y H:i:s', $lastModified) . ' GMT');
+            header('ETag: "' . $etag . '"');
+
+            // Check if client has cached version
+            if (isset($_SERVER['HTTP_IF_NONE_MATCH']) && $_SERVER['HTTP_IF_NONE_MATCH'] === '"' . $etag . '"') {
+                http_response_code(304);
+                return;
+            }
+        }
+
+        echo $jsonData;
+    }
+
+    private function handleBlog($path) {
+        // Rate limiting check
+        if ($this->checkRateLimit('blog')) {
+            return;
+        }
+
+        // Extract slug: /blog/my-post -> my-post
+        $slug = substr($path, 6); // Remove '/blog/'
+
+        // Sanitize slug
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $slug);
+
+        // Validate slug is not empty after sanitization
+        if (empty($slug)) {
+            return $this->handle404();
+        }
+
+        // Look for markdown file
+        $mdFile = BLOG_DIR . '/' . $slug . '.md';
+
+        // Prevent path traversal
+        $realPath = realpath($mdFile);
+        $realBlogDir = realpath(BLOG_DIR);
+
+        if (!$realPath || strpos($realPath, $realBlogDir) !== 0) {
+            return $this->handle404();
+        }
+
+        if (!file_exists($mdFile)) {
+            return $this->handle404();
+        }
+
+        // File size limit (500KB)
+        if (filesize($mdFile) > 512000) {
+            http_response_code(500);
+            $this->renderTemplate('404', ['title' => 'Content Too Large']);
+            return;
+        }
+
+        // Parse markdown
+        $markdown = file_get_contents($mdFile);
+
+        // Extract frontmatter (optional)
+        $frontmatter = [];
+        $content = $markdown;
+
+        if (preg_match('/^---\s*\n(.*?)\n---\s*\n(.*)$/s', $markdown, $matches)) {
+            // Parse YAML-like frontmatter
+            $frontmatterText = $matches[1];
+            $content = $matches[2];
+
+            foreach (explode("\n", $frontmatterText) as $line) {
+                if (preg_match('/^(\w+):\s*(.+)$/', $line, $m)) {
+                    $key = trim($m[1]);
+                    $value = trim($m[2]);
+                    // Only allow safe frontmatter keys
+                    if (in_array($key, ['title', 'date', 'author', 'description'])) {
+                        $frontmatter[$key] = $value;
+                    }
+                }
+            }
+        }
+
+        // Convert markdown to HTML
+        try {
+            $html = $this->markdown->text($content);
+        } catch (Exception $e) {
+            error_log('Markdown parsing error: ' . $e->getMessage());
+            http_response_code(500);
+            $this->renderTemplate('404', ['title' => 'Error Processing Content']);
+            return;
+        }
+
+        // Load template
+        $this->renderTemplate('blog', [
+            'title' => $frontmatter['title'] ?? ucwords(str_replace('-', ' ', $slug)),
+            'content' => $html,
+            'date' => $frontmatter['date'] ?? '',
+            'author' => $frontmatter['author'] ?? '',
+            'slug' => $slug
+        ]);
+    }
+
+    private function getAllPosts() {
+        $posts = [];
+        if (is_dir(BLOG_DIR)) {
+            $files = glob(BLOG_DIR . '/*.md');
+            foreach ($files as $file) {
+                $slug = basename($file, '.md');
+                $content = file_get_contents($file);
+
+                // Extract frontmatter
+                $title = ucwords(str_replace('-', ' ', $slug));
+                $date = '';
+
+                if (preg_match('/^---\s*\n(.*?)\n---/s', $content, $matches)) {
+                    if (preg_match('/title:\s*(.+)$/m', $matches[1], $m)) {
+                        $title = trim($m[1]);
+                    }
+                    if (preg_match('/date:\s*(.+)$/m', $matches[1], $m)) {
+                        $date = trim($m[1]);
+                    }
+                }
+
+                $posts[] = [
+                    'slug' => $slug,
+                    'title' => $title,
+                    'date' => $date
+                ];
+            }
+
+            // Sort by date (newest first)
+            usort($posts, function($a, $b) {
+                return strcmp($b['date'], $a['date']);
+            });
+        }
+        return $posts;
+    }
+
+    private function handleHome() {
+        // get list of blog posts
+        $posts = $this->getAllPosts();
+
+        // load projects from json
+        $projects = [];
+        $projectsFile = API_DATA_DIR . '/projects.json';
+        if (file_exists($projectsFile)) {
+            $parsed = json_decode(file_get_contents($projectsFile), true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
+                $projects = $parsed;
+            }
+        }
+
+        $this->renderTemplate('home', ['posts' => $posts, 'projects' => $projects]);
+    }
+
+    private function handleRss() {
+        // Rate limiting check
+        if ($this->checkRateLimit('rss')) {
+            return;
+        }
+
+        header('Content-Type: application/rss+xml; charset=UTF-8');
+
+        if (CACHE_ENABLED) {
+            header('Cache-Control: public, max-age=' . CACHE_TIME);
+        }
+
+        $feed = new RssFeed();
+        echo $feed->generate();
+    }
+
+    private function handleArchive() {
+        $month = $_GET['m'] ?? date('m');
+        $year = $_GET['y'] ?? date('Y');
+
+        // Basic validation
+        if (!preg_match('/^(0[1-9]|1[0-2])$/', $month)) {
+            $month = date('m');
+        }
+        if (!preg_match('/^[0-9]{4}$/', $year)) {
+            $year = date('Y');
+        }
+
+        $allPosts = $this->getAllPosts();
+
+        // Filter posts by selected month/year
+        $filteredPosts = array_filter($allPosts, function($post) use ($month, $year) {
+            $time = strtotime($post['date'] ?? 'now');
+            return date('m', $time) === $month && date('Y', $time) === $year;
+        });
+
+        // Pagination math
+        $currentDate = DateTime::createFromFormat('Y-m-d', "$year-$month-01");
+
+        $prevDate = clone $currentDate;
+        $prevDate->modify('-1 month');
+        $prevMonth = $prevDate->format('m');
+        $prevYear = $prevDate->format('Y');
+
+        $nextDate = clone $currentDate;
+        $nextDate->modify('+1 month');
+        $nextMonth = $nextDate->format('m');
+        $nextYear = $nextDate->format('Y');
+
+        // Basic check: don't show "Next Month" if we're in the current active month/year or in the future
+        $showNext = ($year < date('Y')) || ($year == date('Y') && $month < date('m'));
+
+        $this->renderTemplate('archive', [
+            'posts' => $filteredPosts,
+            'currentMonth' => $month,
+            'currentYear' => $year,
+            'prevMonth' => $prevMonth,
+            'prevYear' => $prevYear,
+            'nextMonth' => $nextMonth,
+            'nextYear' => $nextYear,
+            'showNext' => $showNext,
+            'title' => 'Journal Archive'
+        ]);
+    }
+
+    private function handleProject($path) {
+        $slug = substr($path, 9); // Remove '/project/'
+        $slug = preg_replace('/[^a-zA-Z0-9_-]/', '', $slug);
+
+        if (empty($slug)) {
+            return $this->handle404();
+        }
+
+        // Look up project metadata
+        $projectMeta = null;
+        $projectsFile = API_DATA_DIR . '/projects.json';
+        if (file_exists($projectsFile)) {
+            $jsonContent = file_get_contents($projectsFile);
+            $parsedProjects = json_decode($jsonContent, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($parsedProjects)) {
+                foreach ($parsedProjects as $p) {
+                    if (isset($p['slug']) && $p['slug'] === $slug) {
+                        $projectMeta = $p;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!$projectMeta) {
+            return $this->handle404();
+        }
+
+        // Load project markdown, if it exists
+        $mdFile = PROJECTS_DIR . '/' . $slug . '.md';
+        $html = '';
+
+        if (file_exists($mdFile)) {
+            // Prevent path traversal
+            $realPath = realpath($mdFile);
+            $realProjectsDir = realpath(PROJECTS_DIR);
+
+            if ($realPath && strpos($realPath, $realProjectsDir) === 0) {
+                $markdown = file_get_contents($mdFile);
+
+                // Strip frontmatter if present (we rely on projects.json for metadata currently)
+                if (preg_match('/^---\s*\n(.*?)\n---\s*\n(.*)$/s', $markdown, $matches)) {
+                    $markdown = $matches[2];
+                }
+
+                try {
+                    $html = $this->markdown->text($markdown);
+                } catch (Exception $e) {
+                    error_log('Markdown parsing error: ' . $e->getMessage());
+                }
+            }
+        } else {
+            // If no case study written yet, just provide a fallback message
+            $html = '<p class="text-muted italic">Case study coming soon...</p>';
+        }
+
+        $this->renderTemplate('project', [
+            'title' => $projectMeta['title'] . ' — Case Study',
+            'project' => $projectMeta,
+            'content' => $html,
+            'bodyClass' => 'dark-theme'
+        ]);
+    }
+
+    private function handle404() {
+        http_response_code(404);
+        $this->renderTemplate('404', []);
+    }
+
+    private function renderTemplate($template, $data = []) {
+        // Sanitize template name to prevent path traversal
+        $template = preg_replace('/[^a-zA-Z0-9_-]/', '', $template);
+
+        if (empty($template)) {
+            echo "Invalid template";
+            return;
+        }
+
+        $templateFile = TEMPLATES_DIR . '/' . $template . '.php';
+
+        // Prevent path traversal
+        $realPath = realpath($templateFile);
+        $realTemplateDir = realpath(TEMPLATES_DIR);
+
+        if (!$realPath || strpos($realPath, $realTemplateDir) !== 0) {
+            echo "Template not found";
+            return;
+        }
+
+        if (!file_exists($templateFile)) {
+            echo "Template not found: " . htmlspecialchars($template);
+            return;
+        }
+
+        // Use safer variable passing instead of extract()
+        $pageTitle = $data['title'] ?? 'My Site';
+        $content = '';
+        $blogContent = $data['content'] ?? '';
+        $posts = $data['posts'] ?? [];
+        $title = $data['title'] ?? '';
+        $date = $data['date'] ?? '';
+        $author = $data['author'] ?? '';
+        $slug = $data['slug'] ?? '';
+        $bodyClass = $data['bodyClass'] ?? '';
+
+        // Archive pagination variables
+        $currentMonth = $data['currentMonth'] ?? '';
+        $currentYear = $data['currentYear'] ?? '';
+        $prevMonth = $data['prevMonth'] ?? '';
+        $prevYear = $data['prevYear'] ?? '';
+        $nextMonth = $data['nextMonth'] ?? '';
+        $nextYear = $data['nextYear'] ?? '';
+        $showNext = $data['showNext'] ?? false;
+
+        // project specific vars
+        $project = $data['project'] ?? null;
+        $projects = $data['projects'] ?? [];
+
+        // Start output buffering to capture template content
+        ob_start();
+        require $templateFile;
+        $content = ob_get_clean();
+
+        // Determine layout (default to _layout.php)
+        $layout = '_layout';
+        $layoutFile = TEMPLATES_DIR . '/' . $layout . '.php';
+
+        if (file_exists($layoutFile)) {
+            require $layoutFile;
+        } else {
+            // If no layout exists, just echo content
+            echo $content;
+        }
+    }
+
+    private function checkRateLimit($type) {
+        if (!defined('RATE_LIMIT_ENABLED') || !RATE_LIMIT_ENABLED) {
+            return false;
+        }
+
+        $ip = $this->getClientIP();
+        $key = 'ratelimit_' . $type . '_' . $ip;
+        $limit = defined('RATE_LIMIT_REQUESTS') ? RATE_LIMIT_REQUESTS : 60;
+        $window = defined('RATE_LIMIT_WINDOW') ? RATE_LIMIT_WINDOW : 60;
+
+        // Simple file-based rate limiting
+        $cacheDir = sys_get_temp_dir() . '/php_router_cache';
+        if (!is_dir($cacheDir)) {
+            @mkdir($cacheDir, 0700, true);
+        }
+
+        $cacheFile = $cacheDir . '/' . md5($key) . '.txt';
+
+        $requests = [];
+        if (file_exists($cacheFile)) {
+            $data = file_get_contents($cacheFile);
+            $requests = json_decode($data, true) ?: [];
+        }
+
+        // Remove old requests outside the window
+        $now = time();
+        $requests = array_filter($requests, function($timestamp) use ($now, $window) {
+            return ($now - $timestamp) < $window;
+        });
+
+        // Check if limit exceeded
+        if (count($requests) >= $limit) {
+            http_response_code(429);
+            header('Content-Type: application/json');
+            header('Retry-After: ' . $window);
+            echo json_encode(['error' => 'Rate limit exceeded. Please try again later.']);
+            return true;
+        }
+
+        // Add current request
+        $requests[] = $now;
+        file_put_contents($cacheFile, json_encode($requests), LOCK_EX);
+
+        return false;
+    }
+
+    private function getClientIP() {
+        // Get real IP address (considering proxies)
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+
+        // Only trust proxy headers if explicitly configured
+        if (defined('TRUST_PROXY') && TRUST_PROXY) {
+            if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+                $ips = explode(',', $_SERVER['HTTP_X_FORWARDED_FOR']);
+                $ip = trim($ips[0]);
+            } elseif (!empty($_SERVER['HTTP_X_REAL_IP'])) {
+                $ip = $_SERVER['HTTP_X_REAL_IP'];
+            }
+        }
+
+        return $ip;
+    }
+}
+</file>
+
+<file path="index.php">
+<?php
+/**
+ * Simple PHP Static Site Generator & Router
+ * Handles markdown pages, JSON APIs, and static routing
+ */
+
+// Error handling - hide errors in production
+if (getenv('ENVIRONMENT') === 'production') {
+    ini_set('display_errors', 0);
+    ini_set('log_errors', 1);
+    error_reporting(E_ALL);
+} else {
+    ini_set('display_errors', 1);
+    error_reporting(E_ALL);
+}
+
+// Autoload libraries
+require_once __DIR__ . '/lib/Config.php';
+require_once __DIR__ . '/lib/SimpleMarkdown.php';
+require_once __DIR__ . '/lib/Router.php';
+require_once __DIR__ . '/lib/RssFeed.php';
+
+// Load environment configuration first so .env values are available
+Config::load();
+
+// auto-detect base path for subdirectory installations.
+// when installed at the root, BASE_PATH is '' (empty string).
+// when installed in /subdir/, BASE_PATH is '/subdir'.
+// if BASE_PATH is set in env, it takes priority.
+$_envBase = getenv('BASE_PATH');
+if ($_envBase !== false) {
+    $_envBase = trim((string) $_envBase);
+    if ($_envBase === '' || $_envBase === '/') {
+        define('BASE_PATH', '');
+    } else {
+        define('BASE_PATH', '/' . trim($_envBase, '/'));
+    }
+} else {
+    $_docRoot = rtrim(str_replace('\\', '/', realpath($_SERVER['DOCUMENT_ROOT'] ?? __DIR__) ?: __DIR__), '/');
+    $_appRoot = rtrim(str_replace('\\', '/', __DIR__), '/');
+
+    if ($_docRoot !== '' && strpos($_appRoot, $_docRoot) === 0) {
+        $_detectedBase = substr($_appRoot, strlen($_docRoot));
+        define('BASE_PATH', $_detectedBase === '' ? '' : rtrim($_detectedBase, '/'));
+    } else {
+        define('BASE_PATH', '');
+    }
+}
+unset($_envBase, $_docRoot, $_appRoot, $_detectedBase);
+
+/**
+ * Build a URL relative to the application base path.
+ *
+ * Usage in templates:  href="<?= base_url('assets/style.css') ?>"
+ *                      href="<?= base_url('blog/' . $slug) ?>"
+ *                      href="<?= base_url() ?>"  (home page)
+ *
+ * @param  string $path  Path relative to the app root (no leading slash required).
+ * @return string        Absolute URL path including the base directory prefix.
+ */
+function base_url(string $path = ''): string {
+    $path = ltrim($path, '/');
+    return BASE_PATH . '/' . $path;
+}
+
+// Configuration (uses .env values when available, otherwise defaults)
+define('TEMPLATES_DIR', __DIR__ . '/templates');
+define('BLOG_DIR', __DIR__ . '/blog');
+define('API_DATA_DIR', __DIR__ . '/api-data');
+define('ASSET_OPTIMIZATION', getenv('ASSET_OPTIMIZATION') !== false
+    ? filter_var(getenv('ASSET_OPTIMIZATION'), FILTER_VALIDATE_BOOLEAN)
+    : false);
+define('PROJECTS_DIR', __DIR__ . '/projects');
+
+define('CACHE_ENABLED', getenv('CACHE_ENABLED') !== false
+    ? filter_var(getenv('CACHE_ENABLED'), FILTER_VALIDATE_BOOLEAN)
+    : true);
+define('CACHE_TIME', getenv('CACHE_TIME') !== false
+    ? (int) getenv('CACHE_TIME')
+    : 3600);
+define('RSS_MAX_ITEMS', getenv('RSS_MAX_ITEMS') !== false
+    ? (int) getenv('RSS_MAX_ITEMS')
+    : 20);
+
+// Rate limiting configuration
+define('RATE_LIMIT_ENABLED', getenv('RATE_LIMIT_ENABLED') !== false
+    ? filter_var(getenv('RATE_LIMIT_ENABLED'), FILTER_VALIDATE_BOOLEAN)
+    : true);
+define('RATE_LIMIT_REQUESTS', getenv('RATE_LIMIT_REQUESTS') !== false
+    ? (int) getenv('RATE_LIMIT_REQUESTS')
+    : 60);
+define('RATE_LIMIT_WINDOW', getenv('RATE_LIMIT_WINDOW') !== false
+    ? (int) getenv('RATE_LIMIT_WINDOW')
+    : 60);
+
+// CORS configuration - parse comma-separated origins from .env or use empty array
+$_origins = getenv('ALLOWED_ORIGINS');
+define('ALLOWED_ORIGINS', !empty($_origins)
+    ? array_map('trim', explode(',', $_origins))
+    : []);
+unset($_origins);
+
+// Proxy configuration - only enable if behind trusted proxy
+define('TRUST_PROXY', getenv('TRUST_PROXY') !== false
+    ? filter_var(getenv('TRUST_PROXY'), FILTER_VALIDATE_BOOLEAN)
+    : false);
+
+/**
+ * Resolve an asset path to its optimized variant when available.
+ *
+ * When ASSET_OPTIMIZATION is enabled, checks for minified versions in
+ * assets/dist/ (e.g. assets/style.css → assets/dist/style.min.css).
+ * Falls back to the original path when the optimized file doesn't exist.
+ *
+ * @param  string $path  Asset path relative to the app root (e.g. 'assets/style.css').
+ * @return string        Absolute URL path via base_url().
+ */
+function asset_url(string $path): string {
+    if (ASSET_OPTIMIZATION) {
+        $ext = pathinfo($path, PATHINFO_EXTENSION);
+        if (in_array($ext, ['css', 'js'])) {
+            $info    = pathinfo($path);
+            // Build optimized path: assets/[subdir/]dist/name.min.ext
+            $dir     = $info['dirname'];            // e.g. 'assets' or 'assets/js'
+            $subDir  = (strpos($dir, 'assets/') === 0)
+                ? substr($dir, strlen('assets/'))
+                : (($dir === 'assets') ? '' : $dir);
+            $distRel = 'assets/dist' . ($subDir ? '/' . $subDir : '')
+                . '/' . $info['filename'] . '.min.' . $ext;
+
+            if (file_exists(__DIR__ . '/' . $distRel)) {
+                return base_url($distRel);
+            }
+        }
+    }
+    return base_url($path);
+}
+
+/**
+ * Generate a <picture> element with WebP source and original fallback.
+ *
+ * When a .webp variant exists in assets/dist/, outputs:
+ *   <picture>
+ *     <source type="image/webp" srcset=".../image.webp">
+ *     <img src=".../image.jpg" alt="...">
+ *   </picture>
+ *
+ * When no WebP exists, outputs a plain <img> tag.
+ *
+ * @param  string $path  Image path relative to the app root (e.g. 'assets/images/photo.jpg').
+ * @param  string $alt   Alt text for the image.
+ * @param  string $attrs Additional HTML attributes for the <img> tag (e.g. 'class="hero"').
+ * @return string        HTML markup.
+ */
+function picture_tag(string $path, string $alt = '', string $attrs = ''): string {
+    $alt  = htmlspecialchars($alt, ENT_QUOTES, 'UTF-8');
+    $src  = base_url($path);
+    $attr = $attrs ? ' ' . $attrs : '';
+
+    // Check for WebP variant in dist/
+    $info   = pathinfo($path);
+    $dir    = $info['dirname'];
+    $subDir = (strpos($dir, 'assets/') === 0)
+        ? substr($dir, strlen('assets/'))
+        : (($dir === 'assets') ? '' : $dir);
+    $webpRel = 'assets/dist' . ($subDir ? '/' . $subDir : '')
+        . '/' . $info['filename'] . '.webp';
+
+    if (file_exists(__DIR__ . '/' . $webpRel)) {
+        $webpSrc = base_url($webpRel);
+        return '<picture>'
+            . '<source type="image/webp" srcset="' . $webpSrc . '">'
+            . '<img src="' . $src . '" alt="' . $alt . '"' . $attr . '>'
+            . '</picture>';
+    }
+
+    return '<img src="' . $src . '" alt="' . $alt . '"' . $attr . '>';
+}
+
+// Handle PHP built-in server routing
+if (php_sapi_name() === 'cli-server') {
+    $file = __DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    if (is_file($file)) {
+        return false;
+    }
+}
+
+// Global Security Headers
+header("X-Frame-Options: DENY");
+header("X-Content-Type-Options: nosniff");
+header("Referrer-Policy: strict-origin-when-cross-origin");
+header("X-XSS-Protection: 1; mode=block");
+
+// Content Security Policy - adjust as needed for your site
+$csp = "default-src 'self'; " .
+       "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " .
+       "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; " .
+       "img-src 'self' data: https:; " .
+       "font-src 'self' https://fonts.gstatic.com; " .
+       "connect-src 'self'; " .
+       "frame-ancestors 'none'; " .
+       "base-uri 'self'; " .
+       "form-action 'self' https://formspree.io;";
+header("Content-Security-Policy: " . $csp);
+
+// HSTS - only enable if using HTTPS
+if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header("Strict-Transport-Security: max-age=31536000; includeSubDomains");
+}
+
+// Permissions Policy
+header("Permissions-Policy: geolocation=(), microphone=(), camera=()");
+
+// Initialize and route
+try {
+    $router = new Router();
+    $router->route();
+} catch (Exception $e) {
+    error_log('Router error: ' . $e->getMessage());
+    http_response_code(500);
+    if (getenv('ENVIRONMENT') !== 'production') {
+        echo 'Error: ' . htmlspecialchars($e->getMessage());
+    } else {
+        echo 'An error occurred. Please try again later.';
+    }
+}
 </file>
 
 </files>

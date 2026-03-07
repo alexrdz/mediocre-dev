@@ -24,7 +24,7 @@
         <nav class="site-nav">
             <a href="<?= BASE_PATH ?>/" class="nav-logo">AlexRdz.</a>
             <div class="nav-links">
-                <a href="<?= BASE_PATH ?>/#writing" class="kicker">Journal</a>
+                <a href="<?= BASE_PATH ?>/#journal" class="kicker">Journal</a>
                 <a href="<?= BASE_PATH ?>/#projects" class="kicker">Lab Work</a>
             </div>
         </nav>
@@ -40,7 +40,7 @@
                 <div>
                     <h4 class="kicker mb-8">Navigation</h4>
                     <div class="footer-nav">
-                        <a href="<?= BASE_PATH ?>/#writing">Journal</a>
+                        <a href="<?= BASE_PATH ?>/#journal">Journal</a>
                         <a href="<?= BASE_PATH ?>/#projects">Laboratory</a>
                         <a href="<?= BASE_PATH ?>/">About</a>
                     </div>

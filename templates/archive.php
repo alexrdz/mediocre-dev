@@ -8,7 +8,7 @@
         <span class="index-meta font-mono text-muted uppercase">Vol. <?= htmlspecialchars($currentMonth) ?> / <?= htmlspecialchars($currentYear) ?></span>
     </div>
 
-    <div style="border-top: 1px solid var(--color-border);">
+    <div class="border-t">
         <?php if (!empty($posts)): ?>
             <?php foreach ($posts as $post): ?>
                 <?php
@@ -26,7 +26,7 @@
                         </div>
                     </div>
                     <div class="entry-content">
-                        <span class="kicker mb-4" style="display: block; font-size: 0.625rem;">Article</span>
+                        <span class="kicker mb-4 text-xs block">Article</span>
                         <h3 class="entry-title font-light">
                             <?= htmlspecialchars($post['title']) ?>
                         </h3>
@@ -47,13 +47,13 @@
     </div>
 
     <!-- Pagination Controls -->
-    <div class="mt-20 flex" style="display: flex; justify-content: space-between; align-items: center; padding-top: 2rem; border-top: 1px solid var(--color-border);">
-        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($prevMonth) ?>&y=<?= htmlspecialchars($prevYear) ?>" class="kicker" style="transition: opacity 0.3s; color: var(--color-text);" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
+    <div class="mt-20 flex justify-between items-center pt-8">
+        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($prevMonth) ?>&y=<?= htmlspecialchars($prevYear) ?>" class="kicker pagination-link">
             &larr; <?= date('F Y', mktime(0, 0, 0, $prevMonth, 1, $prevYear)) ?>
         </a>
 
         <?php if (!empty($showNext)): ?>
-        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($nextMonth) ?>&y=<?= htmlspecialchars($nextYear) ?>" class="kicker" style="transition: opacity 0.3s; color: var(--color-text);" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
+        <a href="<?= BASE_PATH ?>/archive?m=<?= htmlspecialchars($nextMonth) ?>&y=<?= htmlspecialchars($nextYear) ?>" class="kicker pagination-link">
             <?= date('F Y', mktime(0, 0, 0, $nextMonth, 1, $nextYear)) ?> &rarr;
         </a>
         <?php endif; ?>

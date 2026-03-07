@@ -3,7 +3,7 @@
     $externalLink = $project['link'] ?? '#';
 ?>
 
-<section class="project-case-study container pb-24" style="padding-top: 10rem;">
+<section class="project-case-study container pb-24 pt-40">
     <!-- Project Header -->
     <div class="mb-24">
         <a href="<?= BASE_PATH ?>/#projects" class="back-link font-sans text-sm mb-12">
@@ -15,12 +15,12 @@
             <div>
                 <span class="kicker text-muted mb-6 block"><?= htmlspecialchars($project['type'] ?? 'PROJECT') ?></span>
                 <h1 class="display-serif mb-6"><?= htmlspecialchars($project['title'] ?? '') ?></h1>
-                <p class="text-muted font-light text-balance mb-6" style="font-size: var(--step-1);">
+                <p class="text-muted font-light text-balance mb-6 text-step-1">
                     <?= htmlspecialchars($project['description'] ?? '') ?>
                 </p>
 
                 <?php if (!empty($project['tags']) && is_array($project['tags'])): ?>
-                    <div class="project-tags mb-8" style="margin-top: 0;">
+                    <div class="project-tags mb-8 mt-0">
                         <?php foreach ($project['tags'] as $tag): ?>
                             <span class="project-tag text-muted"><?= htmlspecialchars($tag) ?></span>
                         <?php endforeach; ?>
@@ -28,25 +28,23 @@
                 <?php endif; ?>
             </div>
 
-            <div style="text-align: right;">
-                <a href="<?= htmlspecialchars($externalLink) ?>" target="_blank" rel="noopener noreferrer" class="kicker border-b pb-2 inline-block" style="border-bottom-color: var(--color-text); transition: opacity 0.3s;" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
-                    View Live Project ↗
-                </a>
-            </div>
+            <a href="<?= htmlspecialchars($externalLink) ?>" target="_blank" rel="noopener noreferrer" class="kicker border-b pb-2 inline-block project-link link-hover-fade">
+                View Live Project ↗
+            </a>
         </div>
     </div>
 
-    <hr style="margin-bottom: 4rem;">
+    <hr class="mb-16">
 
     <!-- Markdown Content Area -->
-    <div class="post-content project-content" style="max-inline-size: 56rem; margin-inline: auto;">
+    <div class="post-content project-content project-content-constrained">
         <?= $blogContent ?>
     </div>
 
     <!-- Footer CTA -->
-    <div class="mt-24 text-center pb-12" style="border-top: 1px solid var(--color-border); padding-top: 6rem;">
-        <h3 class="font-serif font-light mb-6" style="font-size: var(--step-3);">Interested in more?</h3>
-        <a href="<?= BASE_PATH ?>/#projects" class="kicker border-b pb-2 inline-block" style="border-bottom-color: var(--color-text); transition: opacity 0.3s;" onmouseover="this.style.opacity='0.5'" onmouseout="this.style.opacity='1'">
+    <div class="mt-24 text-center pb-12 border-t pt-24">
+        <h3 class="font-serif font-light mb-6 text-step-3">Interested in more?</h3>
+        <a href="<?= BASE_PATH ?>/#projects" class="kicker border-b pb-2 inline-block link-hover-fade">
             Explore Other Projects
         </a>
     </div>
