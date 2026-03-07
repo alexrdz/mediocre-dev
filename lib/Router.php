@@ -300,10 +300,20 @@ class Router {
     }
 
     private function handleHome() {
-        // Get list of blog posts
+        // get list of blog posts
         $posts = $this->getAllPosts();
 
-        $this->renderTemplate('home', ['posts' => $posts]);
+        // load projects from json
+        $projects = [];
+        $projectsFile = API_DATA_DIR . '/projects.json';
+        if (file_exists($projectsFile)) {
+            $parsed = json_decode(file_get_contents($projectsFile), true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($parsed)) {
+                $projects = $parsed;
+            }
+        }
+
+        $this->renderTemplate('home', ['posts' => $posts, 'projects' => $projects]);
     }
 
     private function handleRss() {
@@ -485,8 +495,9 @@ class Router {
         $nextYear = $data['nextYear'] ?? '';
         $showNext = $data['showNext'] ?? false;
 
-        // Project specific var
+        // project specific vars
         $project = $data['project'] ?? null;
+        $projects = $data['projects'] ?? [];
 
         // Start output buffering to capture template content
         ob_start();

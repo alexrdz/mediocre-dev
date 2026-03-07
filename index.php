@@ -72,10 +72,6 @@ define('ASSET_OPTIMIZATION', getenv('ASSET_OPTIMIZATION') !== false
     : false);
 define('PROJECTS_DIR', __DIR__ . '/projects');
 
-// Auto-detect base path if hosted in a subdirectory
-$basePath = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
-define('BASE_PATH', $basePath === '\\' ? '' : $basePath);
-
 define('CACHE_ENABLED', getenv('CACHE_ENABLED') !== false
     ? filter_var(getenv('CACHE_ENABLED'), FILTER_VALIDATE_BOOLEAN)
     : true);
@@ -197,10 +193,10 @@ header("X-XSS-Protection: 1; mode=block");
 
 // Content Security Policy - adjust as needed for your site
 $csp = "default-src 'self'; " .
-       "script-src 'self' 'unsafe-inline'; " .
-       "style-src 'self' 'unsafe-inline'; " .
+       "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " .
+       "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; " .
        "img-src 'self' data: https:; " .
-       "font-src 'self'; " .
+       "font-src 'self' https://fonts.gstatic.com; " .
        "connect-src 'self'; " .
        "frame-ancestors 'none'; " .
        "base-uri 'self'; " .

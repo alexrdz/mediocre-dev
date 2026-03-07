@@ -11,7 +11,7 @@
             <div class="post-date"><?= htmlspecialchars($date) ?></div>
         <?php endif; ?>
 
-        <div class="content">
+        <div class="post-content">
             <?= $blogContent ?>
         </div>
     </article>

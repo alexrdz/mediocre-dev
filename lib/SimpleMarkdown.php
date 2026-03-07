@@ -24,8 +24,14 @@ class SimpleMarkdown {
         $text = preg_replace('/^## (.+)$/m', '<h2>$1</h2>', $text);
         $text = preg_replace('/^# (.+)$/m', '<h1>$1</h1>', $text);
 
-        // Code blocks (content already escaped)
-        $text = preg_replace('/```(.+?)```/s', '<pre><code>$1</code></pre>', $text);
+        // code blocks (content already escaped)
+        // capture optional language identifier after opening backticks
+        $text = preg_replace_callback('/```(\w*)\n(.+?)```/s', function($m) {
+            $lang = trim($m[1]);
+            $code = $m[2];
+            $cls = $lang ? ' class="language-' . htmlspecialchars($lang, ENT_QUOTES, 'UTF-8') . '"' : '';
+            return '<pre><code' . $cls . '>' . $code . '</code></pre>';
+        }, $text);
         $text = preg_replace('/`(.+?)`/', '<code>$1</code>', $text);
 
         // Links with XSS protection
